@@ -1,12 +1,14 @@
 // ==UserScript==
 // @name         爱问答 · 网课学习助手
 // @namespace    aiask
-// @version      3.5.16
+// @version      3.6.0
 // @author       爱问答
 // @description  全平台网课答题助手，一键解析当前页面试题并获取答案，支持作业 / 考试 / 章节测验的自动收录与答题，题库未命中时可用 AI 辅助答题（需自备服务商 Key），视频与文档等课程学习任务自动推进。已适配【超星学习通、168 网校、湖北自考助学平台、江苏开放大学、国家开放大学、广东开放大学、安徽继续教育在线新版、柠檬文采、UMU 互动平台、青书学堂、云班课】，更多平台持续适配中...
 // @icon         data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCIgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByb2xlPSJpbWciIGFyaWEtbGFiZWw9IueIsemXruetlCI+CiAgPHJlY3Qgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iMTAiIGZpbGw9IiNDNzM5MUIiLz4KICA8cmVjdCB4PSIzLjUiIHk9IjMuNSIgd2lkdGg9IjU3IiBoZWlnaHQ9IjU3IiByeD0iNy41IiBmaWxsPSJub25lIiBzdHJva2U9IiNmZmYiIHN0cm9rZS1vcGFjaXR5PSIwLjU1IiBzdHJva2Utd2lkdGg9IjIiLz4KICA8dGV4dCB4PSIzMiIgeT0iMzMiIGZpbGw9IiNmZmYiIGZvbnQtZmFtaWx5PSJTb25ndGkgU0MsIE5vdG8gU2VyaWYgU0MsIFNpbVN1biwgc2VyaWYiIGZvbnQtc2l6ZT0iNDAiIGZvbnQtd2VpZ2h0PSI3MDAiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGRvbWluYW50LWJhc2VsaW5lPSJjZW50cmFsIj7pl648L3RleHQ+Cjwvc3ZnPgo=
 // @homepage     https://www.aiask.site/
 // @supportURL   https://www.aiask.site/contact.html
+// @match        https://studentexamcomh5.zhihuishu.com/*
+// @match        https://ai-smart-course-student-pro.zhihuishu.com/*
 // @match        https://ybu.edu-gp.com/*
 // @match        https://www.mosoteach.cn/*
 // @match        https://degree.qingshuxuetang.com/*
@@ -182,7 +184,7 @@
 
   const IS_DEFAULT_BACKEND = BACKEND_BASE_URL === DEFAULT_BACKEND_BASE_URL;
 
-  const SCRIPT_VERSION = "3.5.16";
+  const SCRIPT_VERSION = "3.6.0";
 
   const ENGINE_ID = "9196edc6e015832a";
 
@@ -8759,7 +8761,7 @@
 
   const YBU_EXAM_HOOK_IDS = [ "ybu.examReady", "ybu.captureExam", "ybu.applyExamPlan" ];
 
-  const MAX_QUESTIONS = 200;
+  const MAX_QUESTIONS$1 = 200;
 
   const QUESTIONS = ".exam-main > .question-section > .question-item";
 
@@ -8855,7 +8857,7 @@
     var _a;
     const cards = new Map;
     const buttons = paper2.querySelectorAll(".answer-card button.answer-num-btn");
-    if (buttons.length > MAX_QUESTIONS) return cards;
+    if (buttons.length > MAX_QUESTIONS$1) return cards;
     for (const button of buttons) {
       const number = (_a = button.textContent) == null ? void 0 : _a.trim();
       if (number) cards.set(number, cards.has(number) ? null : button);
@@ -8899,14 +8901,14 @@
       phases: [ "capture" ],
       capability: "runtime-read",
       parseArgs: reviewArg,
-      validateResult: v => Number.isInteger(v) && Number(v) >= 0 && Number(v) <= MAX_QUESTIONS,
+      validateResult: v => Number.isInteger(v) && Number(v) >= 0 && Number(v) <= MAX_QUESTIONS$1,
       execute: (review2, {signal: signal}) => {
         records.clear();
         if (!environment) return 0;
         const {document: document2, location: location2, signal: sessionSignal} = environment.ctx;
         const paper2 = exam(document2, review2);
         const roots2 = paper2 == null ? void 0 : paper2.querySelectorAll(QUESTIONS);
-        if (!paper2 || !(roots2 == null ? void 0 : roots2.length) || roots2.length > MAX_QUESTIONS) return 0;
+        if (!paper2 || !(roots2 == null ? void 0 : roots2.length) || roots2.length > MAX_QUESTIONS$1) return 0;
         const cards = review2 ? reviewCards(paper2) : new Map;
         const numbers = new Map;
         for (const root of roots2) {
@@ -9016,6 +9018,364 @@
     });
   }
 
+  const ZHIHUISHU_SMART_COURSE_HOOK_IDS = [ "zhihuishu.smartCourseReady", "zhihuishu.captureSmartCourse", "zhihuishu.applySmartCoursePlan", "zhihuishu.previewReady", "zhihuishu.capturePreview" ];
+
+  const ZHIHUISHU_SMART_COURSE_HOST = "studentexamcomh5.zhihuishu.com";
+
+  const ZHIHUISHU_PREVIEW_HOST = "ai-smart-course-student-pro.zhihuishu.com";
+
+  const MAX_QUESTIONS = 200;
+
+  const ATTEMPT_PATH_PREFIX = "/studentReviewTestOrExam/";
+
+  const PREVIEW_PATH_PREFIX = "/examPreview/";
+
+  const PREVIEW_QUESTIONS = ".exam-item ul.question-item";
+
+  function readReviewVm(document2) {
+    var _a;
+    const pageDoc = ((_a = pageWindowForDocument(document2)) == null ? void 0 : _a.document) ?? document2;
+    const el = pageDoc.querySelector(".reviewTestOrExam");
+    return el == null ? void 0 : el.__vue__;
+  }
+
+  function attemptContainer(document2) {
+    var _a;
+    const location2 = (_a = document2.defaultView) == null ? void 0 : _a.location;
+    if ((location2 == null ? void 0 : location2.hostname) !== ZHIHUISHU_SMART_COURSE_HOST || !location2.pathname.startsWith(ATTEMPT_PATH_PREFIX)) return null;
+    const wrappers = document2.querySelectorAll(".reviewTestOrExam");
+    if (wrappers.length !== 1) return null;
+    if (document2.querySelectorAll(".lookAnswer").length > 0) return null;
+    if (document2.querySelectorAll(".reviewDone").length === 0) return null;
+    const vm = readReviewVm(document2);
+    if ((vm == null ? void 0 : vm.hasSubmit) === true) return null;
+    if (typeof (vm == null ? void 0 : vm.examState) === "number" && vm.examState > 3) return null;
+    const contents = wrappers[0].querySelectorAll(".questionContent");
+    if (contents.length !== 1) return null;
+    return contents[0];
+  }
+
+  function previewQuestions(document2) {
+    var _a;
+    const location2 = (_a = document2.defaultView) == null ? void 0 : _a.location;
+    if ((location2 == null ? void 0 : location2.hostname) !== ZHIHUISHU_PREVIEW_HOST || !location2.pathname.startsWith(PREVIEW_PATH_PREFIX)) return null;
+    const items = document2.querySelectorAll(PREVIEW_QUESTIONS);
+    if (items.length === 0 || items.length > MAX_QUESTIONS) return null;
+    const hasAnswer = [ ...items ].some(item => {
+      var _a2;
+      return /\u53c2\u8003\u7b54\u6848\s*[:\uff1a]/u.test(((_a2 = item.querySelector(".analysis .answer-title")) == null ? void 0 : _a2.textContent) ?? "");
+    });
+    return hasAnswer ? items : null;
+  }
+
+  function canClaimZhihuishuSmartCourse(document2) {
+    var _a, _b, _c, _d;
+    const attempt = attemptContainer(document2);
+    if (attempt) {
+      const title = (_b = (_a = attempt.querySelector(".questionName .letterSortNum")) == null ? void 0 : _a.textContent) == null ? void 0 : _b.trim();
+      const stem = (_d = (_c = attempt.querySelector(".questionName .centent-pre")) == null ? void 0 : _c.textContent) == null ? void 0 : _d.trim();
+      return Boolean(title && stem);
+    }
+    return previewQuestions(document2) !== null;
+  }
+
+  function parseChoiceType(typeText) {
+    if (typeText.includes("\u5355\u9009")) return "single";
+    if (typeText.includes("\u591a\u9009")) return "multiple";
+    if (typeText.includes("\u5224\u65ad")) return "judge";
+    return void 0;
+  }
+
+  function normalizeJudgeLiteral(text2) {
+    const value = text2.trim();
+    if (/^(?:\u6b63\u786e|\u5bf9|\u662f|\u221a|T|true)$/iu.test(value)) return "\u5bf9";
+    if (/^(?:\u9519\u8bef|\u9519|\u5426|\xd7|F|false)$/iu.test(value)) return "\u9519";
+    return null;
+  }
+
+  function parseAttemptQuestion(root, signal) {
+    if (signal.aborted || !root.isConnected) return null;
+    const view2 = root.ownerDocument.defaultView;
+    const typeEl = root.querySelector(".questionName .letterSortNum");
+    const stemEl = root.querySelector(".questionName .centent-pre");
+    if (!view2 || !typeEl || !stemEl) return null;
+    const type = parseChoiceType(typeEl.textContent ?? "");
+    if (!type) return null;
+    const content2 = element => core.serializeDomQuestionContent(element, {
+      signal: signal,
+      maxNodes: 1e3
+    });
+    const stem = content2(stemEl);
+    if (!stem.trim()) return null;
+    const targets2 = type === "multiple" ? [ ...root.querySelectorAll(".checkbox-views label.el-checkbox") ] : [ ...root.querySelectorAll(".radio-view li.clearfix") ];
+    if (targets2.length < 2 || targets2.length > 26 || type === "judge" && targets2.length !== 2) return null;
+    const options = [];
+    for (const target of targets2) {
+      if (type === "multiple") {
+        if (target.querySelectorAll(".el-checkbox__input").length !== 1) return null;
+      } else if (target.querySelectorAll("i.iconfont").length !== 1) {
+        return null;
+      }
+      const pre = target.querySelector(".preStyle");
+      const raw = pre ? content2(pre).trim() : core.stripOptionPrefix(content2(target));
+      const value = type === "judge" ? normalizeJudgeLiteral(raw) ?? raw.trim() : raw;
+      if (!value) return null;
+      options.push({
+        id: protocol.semanticContentHash(value),
+        content: value
+      });
+    }
+    if (new Set(options.map(option => option.id)).size !== options.length || type === "judge" && !options.every(option => option.content === "\u5bf9" || option.content === "\u9519")) return null;
+    const node = {
+      kind: "leaf",
+      id: "",
+      path: "/",
+      type: type,
+      stem: stem,
+      options: options,
+      slots: [],
+      fillPolicy: "atomic",
+      metadata: {
+        platform: "zhihuishu",
+        variant: "zhihuishu-smart-course-attempt",
+        ruleVersion: "1.0.0"
+      }
+    };
+    const fingerprint = protocol.questionNodeHash(node);
+    node.id = fingerprint;
+    node.path = `/${fingerprint}`;
+    return {
+      node: node,
+      fingerprint: fingerprint,
+      targets: targets2
+    };
+  }
+
+  function parsePreviewQuestion(root, signal) {
+    if (signal.aborted || !root.isConnected) return null;
+    const typeEl = root.querySelector(".quest-type");
+    const stemEl = root.querySelector(".quest-title .option-name");
+    const answerEl = root.querySelector(".analysis .answer-title");
+    if (!typeEl || !stemEl || !answerEl) return null;
+    const type = parseChoiceType(typeEl.textContent ?? "");
+    if (!type) return null;
+    const answerMatch = /\u53c2\u8003\u7b54\u6848\s*[:\uff1a]\s*(.+)$/su.exec((answerEl.textContent ?? "").trim());
+    if (!answerMatch) return null;
+    const answerBody = answerMatch[1].trim();
+    if (!answerBody) return null;
+    const content2 = element => core.serializeDomQuestionContent(element, {
+      signal: signal,
+      maxNodes: 1e3
+    });
+    const stem = content2(stemEl);
+    if (!stem.trim()) return null;
+    const optionEls = [ ...root.querySelectorAll("label.el-radio .preStyle, label.el-checkbox .preStyle") ];
+    if (optionEls.length < 2 || optionEls.length > 26 || type === "judge" && optionEls.length !== 2) return null;
+    const options = [];
+    for (const el of optionEls) {
+      const raw = content2(el).trim();
+      const value = type === "judge" ? normalizeJudgeLiteral(raw) ?? raw : raw;
+      if (!value) return null;
+      options.push({
+        id: protocol.semanticContentHash(value),
+        content: value
+      });
+    }
+    if (new Set(options.map(option => option.id)).size !== options.length || type === "judge" && !options.every(option => option.content === "\u5bf9" || option.content === "\u9519")) return null;
+    let answerValues;
+    if (type === "judge") {
+      const literal = normalizeJudgeLiteral(answerBody);
+      if (!literal || !options.some(option => option.content === literal)) return null;
+      answerValues = [ literal ];
+    } else {
+      const compact = answerBody.replace(/[\s\u3001,\uff0c;\uff1b/]+/gu, "").toUpperCase();
+      if (!/^[A-Z]+$/u.test(compact)) return null;
+      const letters = compact.split("");
+      if (type === "single" && letters.length !== 1) return null;
+      const indexes = letters.map(ch => ch.charCodeAt(0) - 65);
+      if (new Set(indexes).size !== indexes.length || indexes.some(idx => idx < 0 || idx >= options.length)) return null;
+      answerValues = indexes.map(idx => options[idx].content);
+    }
+    const node = {
+      kind: "leaf",
+      id: "",
+      path: "/",
+      type: type,
+      stem: stem,
+      options: options,
+      slots: [],
+      fillPolicy: "atomic",
+      metadata: {
+        platform: "zhihuishu",
+        variant: "zhihuishu-smart-course-preview",
+        ruleVersion: "1.0.0"
+      }
+    };
+    const fingerprint = protocol.questionNodeHash(node);
+    node.id = fingerprint;
+    node.path = `/${fingerprint}`;
+    return {
+      node: node,
+      answerValues: answerValues
+    };
+  }
+
+  function readOptionSelected(target, type) {
+    var _a, _b;
+    if (type === "multiple") {
+      return ((_a = target.querySelector(".el-checkbox__input")) == null ? void 0 : _a.classList.contains("is-checked")) === true;
+    }
+    return ((_b = target.querySelector("i.iconfont")) == null ? void 0 : _b.classList.contains("checkedIcon")) === true;
+  }
+
+  function registerZhihuishuSmartCourseHooks(registry, environment) {
+    const records = new Map;
+    core.registerLocalHook(registry, {
+      id: "zhihuishu.smartCourseReady",
+      phases: [ "match" ],
+      capability: "runtime-read",
+      parseArgs: () => void 0,
+      validateResult: v => typeof v === "boolean",
+      execute: () => {
+        var _a, _b, _c, _d;
+        if (!environment) return false;
+        const root = attemptContainer(environment.ctx.document);
+        if (!root) return false;
+        const title = (_b = (_a = root.querySelector(".questionName .letterSortNum")) == null ? void 0 : _a.textContent) == null ? void 0 : _b.trim();
+        const stem = (_d = (_c = root.querySelector(".questionName .centent-pre")) == null ? void 0 : _c.textContent) == null ? void 0 : _d.trim();
+        return Boolean(title && stem);
+      }
+    });
+    core.registerLocalHook(registry, {
+      id: "zhihuishu.captureSmartCourse",
+      phases: [ "capture" ],
+      capability: "runtime-read",
+      parseArgs: () => void 0,
+      validateResult: v => Number.isInteger(v) && Number(v) >= 0 && Number(v) <= 1,
+      execute: (_args, {signal: signal}) => {
+        records.clear();
+        if (!environment) return 0;
+        const {document: document2, location: location2, signal: sessionSignal} = environment.ctx;
+        const root = attemptContainer(document2);
+        if (!root) return 0;
+        const parsed = parseAttemptQuestion(root, signal);
+        if (!parsed) return 0;
+        const {node: node, targets: targets2, fingerprint: fingerprint} = parsed;
+        const live = () => {
+          if (sessionSignal.aborted || attemptContainer(document2) !== root) return false;
+          try {
+            const current = parseAttemptQuestion(root, sessionSignal);
+            return !!current && current.fingerprint === fingerprint && current.targets.length === targets2.length && current.targets.every((target, i) => target === targets2[i] && current.node.options[i].id === node.options[i].id);
+          } catch {
+            return false;
+          }
+        };
+        const selected2 = node.type === "multiple" ? {
+          kind: "descendant",
+          selector: ".el-checkbox__input.is-checked"
+        } : {
+          kind: "descendant",
+          selector: "i.iconfont.checkedIcon"
+        };
+        environment.capture.registerLeaf(node, {
+          readCurrentFingerprint: () => live() ? fingerprint : "zhihuishu-smart-course-changed",
+          targets: targets2.map((el, i) => {
+            const target = core.createDomChoiceBindingTarget({
+              optionId: node.options[i].id,
+              clickTarget: el,
+              readTarget: el,
+              selected: selected2,
+              location: location2,
+              reversibleChoice: node.type === "multiple"
+            });
+            return {
+              ...target,
+              apply: (operation, abort) => live() ? target.apply(operation, abort) : Promise.resolve(false),
+              revert: async abort => {
+                var _a;
+                return live() && !!(await ((_a = target.revert) == null ? void 0 : _a.call(target, abort)));
+              }
+            };
+          })
+        });
+        records.set(node.path, {
+          parsed: parsed,
+          live: live
+        });
+        return 1;
+      }
+    });
+    core.registerLocalHook(registry, {
+      id: "zhihuishu.applySmartCoursePlan",
+      phases: [ "fill" ],
+      capability: "answer-write",
+      requiresSafetyCapability: true,
+      parseArgs: args => args.safety,
+      validateResult: v => typeof v === "boolean",
+      execute: async (safety, {signal: signal}) => {
+        if (!environment || signal.aborted) return false;
+        const plan = core.safetyPlanForCapability(safety);
+        const record2 = records.get(plan.path);
+        const binding = environment.capture.bindings.get(plan.path);
+        if (!record2 || !(binding == null ? void 0 : binding.connected) || binding.currentFingerprint !== plan.fingerprint) return false;
+        const {parsed: parsed, live: live} = record2;
+        const current = () => !signal.aborted && live();
+        const {node: node, targets: targets2} = parsed;
+        const wanted = new Set(plan.operations.flatMap(op => op.kind === "choose" ? [ op.optionId ] : []));
+        if (!current() || !wanted.size || wanted.size !== plan.operations.length || node.type !== "multiple" && wanted.size !== 1 || ![ ...wanted ].every(id2 => node.options.some(option => option.id === id2))) return false;
+        if (plan.multiple) return environment.writer.applyPlan(plan, signal);
+        const before = targets2.map(el => readOptionSelected(el, node.type));
+        let success = false;
+        try {
+          success = current() && await environment.writer.applyPlan(plan, signal) && await environment.writer.verifyPlan(plan, signal) && current() && targets2.every((el, i) => readOptionSelected(el, node.type) === wanted.has(node.options[i].id));
+          return success;
+        } finally {
+          if (!success) {
+            for (const [i, el] of targets2.entries()) {
+              if (!current()) break;
+              if (readOptionSelected(el, node.type) !== before[i] && before[i]) {
+                el.click();
+                await Promise.resolve();
+              }
+            }
+          }
+        }
+      }
+    });
+    core.registerLocalHook(registry, {
+      id: "zhihuishu.previewReady",
+      phases: [ "match" ],
+      capability: "runtime-read",
+      parseArgs: () => void 0,
+      validateResult: v => typeof v === "boolean",
+      execute: () => !!environment && previewQuestions(environment.ctx.document) !== null
+    });
+    core.registerLocalHook(registry, {
+      id: "zhihuishu.capturePreview",
+      phases: [ "capture" ],
+      capability: "runtime-read",
+      parseArgs: () => void 0,
+      validateResult: v => Number.isInteger(v) && Number(v) >= 0 && Number(v) <= MAX_QUESTIONS,
+      execute: (_args, {signal: signal}) => {
+        if (!environment) return 0;
+        const roots2 = previewQuestions(environment.ctx.document);
+        if (!roots2) return 0;
+        const deadline = Date.now() + 1500;
+        let count = 0;
+        for (const root of roots2) {
+          if (signal.aborted || Date.now() > deadline) break;
+          try {
+            const parsed = parsePreviewQuestion(root, signal);
+            if (!parsed) continue;
+            environment.capture.registerHarvestLeaf(parsed.node, parsed.answerValues);
+            count++;
+          } catch {}
+        }
+        return count;
+      }
+    });
+  }
+
   const CHA0XING_PRIMITIVE_IDS = Object.freeze([ "chaoxing.normalizeTitle", "chaoxing.decodeFont", "chaoxing.harvestAnswerValues", "chaoxing.readReviewQuestion", "chaoxing.ueditorBodies", "chaoxing.examRegisterQuestion", "chaoxing.examPreparePlan", "chaoxing.examCommitPlan", CHA0XING_PAGE_SAVE_HOOK_IDS.noSubmit, CHA0XING_PAGE_SAVE_HOOK_IDS.saveWork ]);
 
   function registerPageSaveVerificationStub(registry, id2) {
@@ -9046,6 +9406,11 @@
       primitiveIds: YBU_EXAM_HOOK_IDS,
       registerForVerification: registry => registerYbuExamHooks(registry),
       registerForRuntime: registerYbuExamHooks
+    }),
+    zhihuishu: Object.freeze({
+      primitiveIds: ZHIHUISHU_SMART_COURSE_HOOK_IDS,
+      registerForVerification: registry => registerZhihuishuSmartCourseHooks(registry),
+      registerForRuntime: registerZhihuishuSmartCourseHooks
     }),
     learnin: Object.freeze({
       primitiveIds: LEARNIN_HOOK_IDS,
@@ -9134,7 +9499,7 @@
 
   const RULE_EXPRESSION_SERVICES = createRuleExpressionServices();
 
-  const RULE_ENGINE_VERSION = "1.22.0";
+  const RULE_ENGINE_VERSION = "1.23.0";
 
   const RULE_LIMITS = Object.freeze({
     maxSteps: 5e4,
@@ -9172,6 +9537,11 @@
   const CHA0XING_RULE_POLICY = platformRulePolicy("chaoxing");
 
   const TRUSTED_REMOTE_RULE_PLATFORMS = Object.freeze([ Object.freeze({
+    platform: "zhihuishu",
+    packageId: "zhihuishu-smart-course",
+    hosts: Object.freeze([ "studentexamcomh5.zhihuishu.com", "ai-smart-course-student-pro.zhihuishu.com" ]),
+    policy: platformRulePolicy("zhihuishu")
+  }), Object.freeze({
     platform: "ybu",
     packageId: "ybu-exam",
     hosts: Object.freeze([ "ybu.edu-gp.com" ]),
@@ -9243,7 +9613,7 @@
     policy: GENERIC_DOM_RULE_POLICY
   }) ]);
 
-  const SUPPORTED_HOST_PATTERN = /^(?:(?:[^.]+\.)*chaoxing\.com|mooc1\.ceduacad\.ahut\.edu\.cn|xatu\.168wangxiao\.com|os\.open\.com\.cn|ctapp\.hubuzkw\.com|xuexi\.jsou\.cn|lms\.ouchn\.cn|course\.ougd\.cn|jxjynew\.ahjxjy\.cn|learning\.wencaischool\.net|m\.umu\.cn|degree\.qingshuxuetang\.com|www\.mosoteach\.cn|cjzzxylearning\.o-learn\.cn|www\.learnin\.com\.cn|ybu\.edu-gp\.com)$/u;
+  const SUPPORTED_HOST_PATTERN = /^(?:(?:[^.]+\.)*chaoxing\.com|mooc1\.ceduacad\.ahut\.edu\.cn|xatu\.168wangxiao\.com|os\.open\.com\.cn|ctapp\.hubuzkw\.com|xuexi\.jsou\.cn|lms\.ouchn\.cn|course\.ougd\.cn|jxjynew\.ahjxjy\.cn|learning\.wencaischool\.net|m\.umu\.cn|degree\.qingshuxuetang\.com|www\.mosoteach\.cn|cjzzxylearning\.o-learn\.cn|www\.learnin\.com\.cn|ybu\.edu-gp\.com|studentexamcomh5\.zhihuishu\.com|ai-smart-course-student-pro\.zhihuishu\.com)$/u;
 
   function trustedRemoteRulePlatformFor(hostname) {
     const host = normalizedHost(hostname);
@@ -11064,17 +11434,17 @@
     };
   }
 
-  const ROUTE$2 = /^#\/user\/student\/course\/([a-f0-9]{32})\/learn\/([a-f0-9]{32})(\?hideChapter=true)?$/u;
+  const ROUTE$3 = /^#\/user\/student\/course\/([a-f0-9]{32})\/learn\/([a-f0-9]{32})(\?hideChapter=true)?$/u;
 
   function isLearninCourseStudyUrl(location2) {
-    return location2.origin === "https://www.learnin.com.cn" && location2.pathname === "/user/" && ROUTE$2.test(location2.hash);
+    return location2.origin === "https://www.learnin.com.cn" && location2.pathname === "/user/" && ROUTE$3.test(location2.hash);
   }
 
-  function page$1(documents) {
+  function page$2(documents) {
     var _a, _b;
     for (const doc of documents) {
       const location2 = (_a = doc.defaultView) == null ? void 0 : _a.location;
-      const match = location2 && isLearninCourseStudyUrl(location2) ? ROUTE$2.exec(location2.hash) : null;
+      const match = location2 && isLearninCourseStudyUrl(location2) ? ROUTE$3.exec(location2.hash) : null;
       const roots2 = doc.querySelectorAll(".page-student-course-outline-learn");
       const players = (_b = roots2[0]) == null ? void 0 : _b.querySelectorAll(".media-player-container[vid]");
       const mediaId = (players == null ? void 0 : players.length) === 1 ? players[0].getAttribute("vid") ?? "" : "";
@@ -11091,7 +11461,7 @@
     return null;
   }
 
-  function gated$2(doc) {
+  function gated$3(doc) {
     return [ ...doc.querySelectorAll('.el-message-box__wrapper,.el-dialog__wrapper,[role="dialog"],.geetest_panel') ].some(e => {
       var _a;
       if (e.closest(".video-js")) return false;
@@ -11147,7 +11517,7 @@
       step(documents, given) {
         var _a;
         options = given;
-        const p = page$1(documents);
+        const p = page$2(documents);
         const now = Date.now();
         if (!p) return {
           kind: "blocked",
@@ -11159,7 +11529,7 @@
           playAt = 0;
           endedAt = 0;
         }
-        if (gated$2(p.doc)) return {
+        if (gated$3(p.doc)) return {
           kind: "blocked",
           reason: "face-recognition"
         };
@@ -11233,7 +11603,7 @@
         return starting;
       },
       survey(documents) {
-        const p = page$1(documents);
+        const p = page$2(documents);
         const m = p && media(p);
         return p && m ? {
           authoritative: true,
@@ -11264,10 +11634,10 @@
         advanceTab: () => false,
         sectionSignature: documents => {
           var _a;
-          return ((_a = page$1(documents)) == null ? void 0 : _a.key) ?? "";
+          return ((_a = page$2(documents)) == null ? void 0 : _a.key) ?? "";
         },
         sectionCursor: documents => {
-          const p = page$1(documents);
+          const p = page$2(documents);
           return p && !p.single ? {
             courseId: p.courseId,
             chapterId: p.itemId,
@@ -11283,9 +11653,9 @@
         chapterLabel: () => "",
         advanceSection(documents) {
           var _a, _b;
-          const p = page$1(documents);
+          const p = page$2(documents);
           const m = p && media(p);
-          if (!p || p.single || !m || pending || gated$2(p.doc) || !m.finished && ((_a = options.isKindEnabled) == null ? void 0 : _a.call(options, "media")) !== false) return false;
+          if (!p || p.single || !m || pending || gated$3(p.doc) || !m.finished && ((_a = options.isKindEnabled) == null ? void 0 : _a.call(options, "media")) !== false) return false;
           const targets2 = p.root.querySelectorAll(".learn-header .next-chapter > button");
           if (targets2.length !== 1 || targets2[0].disabled || ((_b = targets2[0].textContent) == null ? void 0 : _b.trim()) !== "\u4e0b\u4e00\u8282") return false;
           const bindings = new core.RuleBindingRegistry({
@@ -11314,10 +11684,10 @@
 
   const UUID = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/iu;
 
-  const ROUTE$1 = /^\/web\/cc-detail\/([a-f\d-]{36})\/res\/?$/iu;
+  const ROUTE$2 = /^\/web\/cc-detail\/([a-f\d-]{36})\/res\/?$/iu;
 
   function isMosoteachCourseStudyUrl(location2) {
-    const match = ROUTE$1.exec(location2.pathname);
+    const match = ROUTE$2.exec(location2.pathname);
     return location2.origin === "https://www.mosoteach.cn" && !!match && UUID.test(match[1]);
   }
 
@@ -11340,7 +11710,7 @@
       }
       if (lists.size !== 1) continue;
       const list = [ ...lists ][0];
-      const courseId = (_d = ROUTE$1.exec(location2.pathname)) == null ? void 0 : _d[1];
+      const courseId = (_d = ROUTE$2.exec(location2.pathname)) == null ? void 0 : _d[1];
       if (list.ccId !== courseId || list.roleId !== 2 || typeof list.onResourceItemClick !== "function" || !Array.isArray(list.resources) || !list.resources.length || list.resources.length > 1e3 || !Array.isArray(list.resourceByGroups) || list.resourceByGroups.length > 128) continue;
       const resources = list.resources;
       if (resources.some(r => !r || !UUID.test(r.id) || r.clazzCourseId !== courseId || typeof r.name !== "string" || !r.name.trim() || r.name.length > 1e3 || typeof r.mimeType !== "string" || !Number.isFinite(r.score) || r.score < 0 || !Number.isFinite(r.obtainScore) || r.obtainScore < 0 && r.obtainScore !== -1) || new Set(resources.map(r => r.id)).size !== resources.length) continue;
@@ -11360,7 +11730,7 @@
     return null;
   }
 
-  function visible$2(element) {
+  function visible$3(element) {
     var _a;
     let e = element;
     for (let i = 0; e && i < 64; i++, e = e.parentElement) {
@@ -11370,8 +11740,8 @@
     return e === null;
   }
 
-  function gated$1(p) {
-    return [ ...p.doc.querySelectorAll('.v-dialog--active,[role="dialog"]:not(.v-dialog__content),.geetest_panel') ].some(e => visible$2(e) && !e.querySelector("#videoPlayer"));
+  function gated$2(p) {
+    return [ ...p.doc.querySelectorAll('.v-dialog--active,[role="dialog"]:not(.v-dialog__content),.geetest_panel') ].some(e => visible$3(e) && !e.querySelector("#videoPlayer"));
   }
 
   function createMosoteachCourseAdapter() {
@@ -11413,7 +11783,7 @@
           kind: "blocked",
           reason: "locked"
         };
-        if (gated$1(p)) return {
+        if (gated$2(p)) return {
           kind: "blocked",
           reason: "face-recognition"
         };
@@ -11607,7 +11977,7 @@
         advanceSection(documents) {
           var _a, _b;
           const p = read$2(documents);
-          if (!p || gated$1(p) || confirming || !((_a = p.player) == null ? void 0 : _a.shown) || !p.player.resItem || !done(p, p.player.resItem)) return false;
+          if (!p || gated$2(p) || confirming || !((_a = p.player) == null ? void 0 : _a.shown) || !p.player.resItem || !done(p, p.player.resItem)) return false;
           const next = nextPending(p);
           if (!next || kind(next) !== "media" || ((_b = options.isKindEnabled) == null ? void 0 : _b.call(options, "media")) === false) return false;
           try {
@@ -11623,19 +11993,19 @@
     };
   }
 
-  const ROUTE = /^#\/course\/([a-f0-9]{32})\/learn\/outline\/courseware\/item\/([a-f0-9]{32})$/u;
+  const ROUTE$1 = /^#\/course\/([a-f0-9]{32})\/learn\/outline\/courseware\/item\/([a-f0-9]{32})$/u;
 
   const ICON_KIND = new Map([ [ "#icon-video_backup_lock", "media" ], [ "#icon-work_lock", "chapter-test" ] ]);
 
   function isOlearnCourseStudyUrl(location2) {
-    return location2.protocol === "https:" && location2.hostname === "cjzzxylearning.o-learn.cn" && location2.pathname === "/student/" && ROUTE.test(location2.hash);
+    return location2.protocol === "https:" && location2.hostname === "cjzzxylearning.o-learn.cn" && location2.pathname === "/student/" && ROUTE$1.test(location2.hash);
   }
 
-  function page(documents) {
+  function page$1(documents) {
     var _a;
     for (const doc of documents) {
       const location2 = (_a = doc.defaultView) == null ? void 0 : _a.location;
-      const match = location2 && isOlearnCourseStudyUrl(location2) ? ROUTE.exec(location2.hash) : null;
+      const match = location2 && isOlearnCourseStudyUrl(location2) ? ROUTE$1.exec(location2.hash) : null;
       if (match) return {
         doc: doc,
         courseId: match[1],
@@ -11690,7 +12060,7 @@
     return videos.length === 1 && doc.querySelectorAll("video").length === 1 ? videos[0] : null;
   }
 
-  function gated(doc) {
+  function gated$1(doc) {
     const view2 = doc.defaultView;
     return [ ...doc.querySelectorAll('.video-show-behavior-verification-layer > *,.el-overlay,.el-message-box,[role="dialog"]') ].some(e => !e.closest(".video-js") && !e.hidden && e.getAttribute("aria-hidden") !== "true" && (view2 == null ? void 0 : view2.getComputedStyle(e).display) !== "none" && (view2 == null ? void 0 : view2.getComputedStyle(e).visibility) !== "hidden");
   }
@@ -11715,7 +12085,7 @@
       },
       step(documents, given) {
         options = given;
-        const p = page(documents);
+        const p = page$1(documents);
         if (!p) return {
           kind: "blocked",
           reason: "locked"
@@ -11727,7 +12097,7 @@
           playAt = 0;
           endedAt = 0;
         }
-        if (gated(p.doc)) return {
+        if (gated$1(p.doc)) return {
           kind: "blocked",
           reason: "face-recognition"
         };
@@ -11806,7 +12176,7 @@
         return starting;
       },
       survey(documents) {
-        const p = page(documents);
+        const p = page$1(documents);
         const tree = p && outline(p.doc);
         return p && tree ? {
           authoritative: true,
@@ -11827,7 +12197,7 @@
         };
       },
       courseCounter(documents) {
-        const p = page(documents);
+        const p = page$1(documents);
         const tree = p && outline(p.doc);
         return (tree == null ? void 0 : tree.complete) ? {
           unfinished: tree.items.filter(i => i.percent < 100).length
@@ -11843,10 +12213,10 @@
         advanceTab: () => false,
         sectionSignature: documents => {
           var _a;
-          return ((_a = page(documents)) == null ? void 0 : _a.key) ?? "";
+          return ((_a = page$1(documents)) == null ? void 0 : _a.key) ?? "";
         },
         sectionCursor: documents => {
-          const p = page(documents);
+          const p = page$1(documents);
           return p ? {
             courseId: p.courseId,
             chapterId: p.itemId,
@@ -11856,7 +12226,7 @@
           } : null;
         },
         chapters(documents) {
-          const p = page(documents);
+          const p = page$1(documents);
           const tree = p && outline(p.doc);
           if (!(tree == null ? void 0 : tree.complete)) return [];
           return tree.chapters.map((element, i) => ({
@@ -11875,10 +12245,10 @@
         },
         advanceSection(documents) {
           var _a;
-          const p = page(documents);
+          const p = page$1(documents);
           const tree = p && outline(p.doc);
           const location2 = (_a = p == null ? void 0 : p.doc.defaultView) == null ? void 0 : _a.location;
-          if (!p || !(tree == null ? void 0 : tree.complete) || !location2 || pending || gated(p.doc) || tree.current.percent < 100 && enabled(tree.current.kind)) return false;
+          if (!p || !(tree == null ? void 0 : tree.complete) || !location2 || pending || gated$1(p.doc) || tree.current.percent < 100 && enabled(tree.current.kind)) return false;
           const target = tree.items.find(i => i !== tree.current && i.percent < 100 && enabled(i.kind));
           const name = target == null ? void 0 : target.element.querySelector(".inner-three-name");
           if (!target || target.kind !== "media" || !name) return false;
@@ -12333,6 +12703,410 @@
     };
   }
 
+  const HOST = "ai-smart-course-student-pro.zhihuishu.com";
+
+  const ROUTE = /^\/learnPage\/(\d+)\/(\d+)\/(\d+)\/?$/u;
+
+  const MAX_CHAPTERS = 500;
+
+  const MAX_RESOURCES = 100;
+
+  function isZhihuishuCourseStudyUrl(location2) {
+    return location2.origin === `https://${HOST}` && ROUTE.test(location2.pathname);
+  }
+
+  function page(documents) {
+    var _a;
+    for (const doc of documents) {
+      const location2 = (_a = doc.defaultView) == null ? void 0 : _a.location;
+      const match = location2 && isZhihuishuCourseStudyUrl(location2) ? ROUTE.exec(location2.pathname) : null;
+      if (!location2 || !match) continue;
+      return {
+        doc: doc,
+        location: location2,
+        courseId: match[1],
+        pointId: match[2],
+        classId: match[3],
+        sectionId: `${match[1]}/${match[2]}/${match[3]}`
+      };
+    }
+    return null;
+  }
+
+  function visible$2(element) {
+    const view2 = element.ownerDocument.defaultView;
+    let current = element;
+    for (let depth = 0; current && depth < 64; depth++, current = current.parentElement) {
+      const style = view2 == null ? void 0 : view2.getComputedStyle(current);
+      if (current.hasAttribute("hidden") || current.getAttribute("aria-hidden") === "true" || (style == null ? void 0 : style.display) === "none" || (style == null ? void 0 : style.visibility) === "hidden") return false;
+    }
+    return current === null;
+  }
+
+  function gated(doc) {
+    return [ ...doc.querySelectorAll('.el-message-box__wrapper, .el-dialog__wrapper, [role="dialog"], .yidun_popup--light, .geetest_panel') ].some(el => !el.closest(".video-js") && visible$2(el));
+  }
+
+  function requiredResourceSection(doc) {
+    var _a, _b;
+    const sections2 = [ ...doc.querySelectorAll(".resources-section") ];
+    for (const section of sections2) {
+      const title = (_b = (_a = section.querySelector(".resources-detail-title")) == null ? void 0 : _a.textContent) == null ? void 0 : _b.trim();
+      if (title === "\u5fc5\u5b66\u8d44\u6e90") return section;
+    }
+    return null;
+  }
+
+  function kindForCard(card) {
+    const icon = card.querySelector(".icon-box");
+    if (!icon) return "unknown";
+    if (icon.classList.contains("video")) return "media";
+    if (icon.classList.contains("other") || icon.classList.contains("book") || icon.classList.contains("text")) return "document";
+    return "unknown";
+  }
+
+  function readResourceCards(p) {
+    const section = requiredResourceSection(p.doc);
+    if (!section) return [];
+    const cards = [ ...section.querySelectorAll('[class*="card-container"]') ].slice(0, MAX_RESOURCES);
+    return cards.map((card, index) => {
+      var _a, _b, _c;
+      const titleEl = card.querySelector(".video-title, .common-text");
+      const name = ((_a = titleEl == null ? void 0 : titleEl.textContent) == null ? void 0 : _a.trim()) || `\u8d44\u6e90 ${index + 1}`;
+      const finished = ((_c = (_b = card.querySelector(".finished-icon")) == null ? void 0 : _b.textContent) == null ? void 0 : _c.includes("\u5df2\u5b8c\u6210")) === true;
+      return {
+        element: card,
+        clickTarget: titleEl ?? card,
+        kind: kindForCard(card),
+        name: name,
+        finished: finished,
+        active: card.classList.contains("active"),
+        key: `${p.sectionId}::${index}::${name}`
+      };
+    });
+  }
+
+  function readChapters(doc) {
+    const nodes = [ ...doc.querySelectorAll(".section-item-collapse-info") ].slice(0, MAX_CHAPTERS);
+    return nodes.map((element, index) => {
+      var _a, _b;
+      const progressText = ((_b = (_a = element.querySelector(".collapse-info-progress .progress-text")) == null ? void 0 : _a.textContent) == null ? void 0 : _b.trim()) ?? "";
+      const match = /\u5fc5\u5b66\s*(\d+)\s*\/\s*(\d+)/u.exec(progressText);
+      const unfinishedCount = match ? Math.max(0, Number(match[2]) - Number(match[1])) : 0;
+      return {
+        element: element,
+        chapterId: `point-${index}`,
+        unfinishedCount: unfinishedCount,
+        active: element.classList.contains("active")
+      };
+    });
+  }
+
+  function activeVideo(doc) {
+    const wrapper = doc.querySelector(".video-player-wrapper");
+    if (!wrapper || !visible$2(wrapper)) return null;
+    const videos = wrapper.querySelectorAll("video");
+    return videos.length === 1 ? videos[0] : null;
+  }
+
+  function applyNativeSpeed(doc, desiredRate) {
+    if (typeof desiredRate !== "number" || !Number.isFinite(desiredRate)) return;
+    const selector = desiredRate >= 1.5 ? ".speedTab.speedTab15" : desiredRate >= 1.25 ? ".speedTab.speedTab10" : ".speedTab.speedTab05";
+    const tab = doc.querySelector(selector);
+    if (tab) tab.click();
+  }
+
+  function safeNavClick(target, location2) {
+    const bindings = new core.RuleBindingRegistry({
+      maxBindings: 1
+    });
+    try {
+      core.assertNavClickTarget(target, location2, {
+        bindings: bindings,
+        commitEntryText: () => null
+      }).click();
+      return true;
+    } catch {
+      return false;
+    } finally {
+      bindings.dispose();
+    }
+  }
+
+  function createZhihuishuCourseAdapter() {
+    let observedKey = "";
+    let observedAt = 0;
+    let playAt = 0;
+    let endedAt = 0;
+    let lastRateKey = "";
+    const surveyPage = documents => {
+      const p = page(documents);
+      if (!p) return {
+        authoritative: false,
+        declared: 0,
+        tasks: []
+      };
+      const cards = readResourceCards(p);
+      if (cards.length === 0) return {
+        authoritative: false,
+        declared: 0,
+        tasks: []
+      };
+      const tasks = cards.map(card => ({
+        document: p.doc,
+        kind: card.kind,
+        jobId: null,
+        name: card.name,
+        skip: card.finished ? card.kind === "media" ? "passed" : "marked-done" : null,
+        dwellSeconds: 0,
+        key: card.key
+      }));
+      return {
+        authoritative: true,
+        declared: cards.length,
+        tasks: tasks
+      };
+    };
+    const simulateReading2 = documents => {
+      const p = page(documents);
+      if (!p) return {
+        frames: 0,
+        scrolled: 0,
+        pagers: 0
+      };
+      const preview = p.doc.querySelector(".preview-section");
+      if (!preview || !visible$2(preview)) return {
+        frames: 1,
+        scrolled: 0,
+        pagers: 0
+      };
+      let scrolled = 0;
+      for (const container of preview.querySelectorAll(".ppt-preview-container, .preview-content, .ppt-content-container")) {
+        if (container.scrollHeight > container.clientHeight + 4) {
+          container.scrollTop = container.scrollHeight;
+          scrolled++;
+        }
+      }
+      let pagers = 0;
+      const nextPage = preview.querySelector(".ppt-btn-container .next-btn, .ppt-btn-container .el-icon-arrow-right");
+      if (nextPage && safeNavClick(nextPage, p.location)) pagers++;
+      return {
+        frames: 1,
+        scrolled: scrolled,
+        pagers: pagers
+      };
+    };
+    return {
+      resetRun() {
+        observedKey = "";
+        observedAt = 0;
+        playAt = 0;
+        endedAt = 0;
+        lastRateKey = "";
+      },
+      step(documents, options) {
+        var _a, _b;
+        const p = page(documents);
+        const now = Date.now();
+        if (!p) return {
+          kind: "blocked",
+          reason: "locked"
+        };
+        if (gated(p.doc)) return {
+          kind: "blocked",
+          reason: "face-recognition"
+        };
+        const cards = readResourceCards(p);
+        if (cards.length === 0) {
+          if (observedKey !== p.sectionId) {
+            observedKey = p.sectionId;
+            observedAt = now;
+          }
+          return now - observedAt < 15e3 ? {
+            kind: "loading",
+            taskKey: p.sectionId
+          } : {
+            kind: "all-done",
+            declared: 0
+          };
+        }
+        const active2 = cards.find(card => card.active) ?? cards[0];
+        if (observedKey !== active2.key) {
+          observedKey = active2.key;
+          observedAt = now;
+          playAt = 0;
+          endedAt = 0;
+        }
+        if (active2.finished) return {
+          kind: "finished"
+        };
+        if (((_a = options.isKindEnabled) == null ? void 0 : _a.call(options, active2.kind)) === false) return {
+          kind: "all-done",
+          declared: cards.length
+        };
+        if (active2.kind === "document") {
+          if ((_b = options.isHandled) == null ? void 0 : _b.call(options, active2.key)) return {
+            kind: "finished"
+          };
+          return {
+            kind: "idle",
+            taskKey: active2.key
+          };
+        }
+        if (active2.kind === "unknown") {
+          return {
+            kind: "idle",
+            taskKey: active2.key
+          };
+        }
+        const video = activeVideo(p.doc);
+        const starting = {
+          kind: "starting",
+          name: active2.name,
+          taskKey: active2.key
+        };
+        if (!video) {
+          return now - observedAt < 2e4 ? starting : {
+            kind: "blocked",
+            reason: "media-error"
+          };
+        }
+        if (video.error) return {
+          kind: "blocked",
+          reason: "media-error"
+        };
+        if (!Number.isFinite(video.duration) || video.duration <= 0 || video.readyState === 0) {
+          return now - observedAt < 2e4 ? starting : {
+            kind: "blocked",
+            reason: "media-error"
+          };
+        }
+        if (video.ended) {
+          endedAt || (endedAt = now);
+          return now - endedAt < 6e4 ? starting : {
+            kind: "blocked",
+            reason: "advance-failed"
+          };
+        }
+        const volume = Math.max(0, Math.min(1, options.volume ?? 0));
+        if (video.volume !== volume) video.volume = volume;
+        if (video.muted !== (volume === 0)) video.muted = volume === 0;
+        const rateKey = `${active2.key}@${options.playbackRate ?? 1}`;
+        if (lastRateKey !== rateKey) {
+          applyNativeSpeed(p.doc, options.playbackRate);
+          lastRateKey = rateKey;
+        }
+        if (!video.paused) return {
+          kind: "playing",
+          rate: video.playbackRate
+        };
+        if (playAt) {
+          return now - playAt < 5e3 ? starting : {
+            kind: "blocked",
+            reason: "not-playing"
+          };
+        }
+        try {
+          Promise.resolve(video.play()).catch(() => void 0);
+          playAt = now;
+        } catch {
+          return {
+            kind: "blocked",
+            reason: "media-error"
+          };
+        }
+        return starting;
+      },
+      survey: surveyPage,
+      courseCounter(documents) {
+        const p = page(documents);
+        if (!p) return null;
+        const chapters = readChapters(p.doc);
+        if (chapters.length === 0) return null;
+        const unfinished = chapters.reduce((sum, item) => sum + item.unfinishedCount, 0);
+        return {
+          unfinished: unfinished
+        };
+      },
+      simulateReading: simulateReading2,
+      navigate: {
+        tabs(documents) {
+          const p = page(documents);
+          if (!p) return null;
+          const cards = readResourceCards(p);
+          if (cards.length <= 1) return null;
+          const activeIndex = cards.findIndex(card => card.active);
+          return {
+            count: cards.length,
+            activeIndex: activeIndex >= 0 ? activeIndex : 0,
+            tabs: cards.map(card => card.element)
+          };
+        },
+        advanceTab(documents) {
+          const p = page(documents);
+          if (!p || gated(p.doc)) return false;
+          const cards = readResourceCards(p);
+          if (cards.length <= 1) return false;
+          const activeIndex = cards.findIndex(card => card.active);
+          const start = activeIndex >= 0 ? activeIndex + 1 : 0;
+          const nextCard = cards.slice(start).find(card => !card.finished);
+          if (!nextCard) return false;
+          return safeNavClick(nextCard.clickTarget, p.location);
+        },
+        sectionSignature(documents) {
+          const p = page(documents);
+          return p ? p.sectionId : "";
+        },
+        sectionCursor(documents) {
+          const p = page(documents);
+          if (!p) return null;
+          const cards = readResourceCards(p);
+          return {
+            courseId: p.courseId,
+            chapterId: p.pointId,
+            clazzId: p.classId,
+            tabCount: Math.max(1, cards.length),
+            document: p.doc
+          };
+        },
+        chapters(documents) {
+          const p = page(documents);
+          return p ? readChapters(p.doc) : [];
+        },
+        nextUnfinishedChapter(chapters) {
+          const current = chapters.findIndex(item => item.active);
+          if (current >= 0) {
+            const after = chapters.slice(current + 1).find(item => item.unfinishedCount > 0);
+            if (after) return after;
+          }
+          return chapters.find(item => !item.active && item.unfinishedCount > 0) ?? null;
+        },
+        jumpToChapter(documents, chapter) {
+          const p = page(documents);
+          if (!p || gated(p.doc)) return false;
+          if (!chapter.element.isConnected) return false;
+          return safeNavClick(chapter.element, p.location);
+        },
+        isSpecialMode: () => false,
+        advanceSection(documents) {
+          const p = page(documents);
+          if (!p || gated(p.doc)) return false;
+          const chapters = readChapters(p.doc);
+          const current = chapters.findIndex(item => item.active);
+          const target = (current >= 0 ? chapters.slice(current + 1).find(item => item.unfinishedCount > 0) : void 0) ?? chapters.find(item => !item.active && item.unfinishedCount > 0);
+          if (!target) return false;
+          return safeNavClick(target.element, p.location);
+        },
+        chapterLabel(chapter) {
+          var _a, _b;
+          const clone = chapter.element.cloneNode(true);
+          (_a = clone.querySelector(".collapse-info-progress")) == null ? void 0 : _a.remove();
+          return ((_b = clone.textContent) == null ? void 0 : _b.replace(/\s+/gu, " ").trim()) || "";
+        }
+      }
+    };
+  }
+
   function courseAdapterFor(platform, paper2) {
     if (platform === "chaoxing") return createChaoxingCourseAdapter(paper2);
     if (platform === "mosoteach") return createMosoteachCourseAdapter();
@@ -12341,6 +13115,7 @@
     if (platform === "anhui") return createAnhuiCourseAdapter();
     if (platform === "umu") return createUmuCourseAdapter();
     if (platform === "qingshu") return createQingshuCourseAdapter();
+    if (platform === "zhihuishu") return createZhihuishuCourseAdapter();
     return null;
   }
 
@@ -12352,6 +13127,7 @@
     if (platform === "anhui") return isAnhuiCourseStudyUrl(location2);
     if (platform === "umu") return isUmuCourseStudyUrl(location2);
     if (platform === "qingshu") return isQingshuCourseStudyUrl(location2);
+    if (platform === "zhihuishu") return isZhihuishuCourseStudyUrl(location2);
     return false;
   }
 
@@ -13922,6 +14698,7 @@
   }
 
   const PLATFORM_LABEL = Object.freeze({
+    zhihuishu: "\u667a\u6167\u6811",
     ybu: "\u5ef6\u8fb9\u5927\u5b66",
     learnin: "Learnin \u6b63\u5728\u5b66",
     olearn: "O-Learn\uff08\u4e0a\u6d77\u57ce\u5efa\u804c\u9662\uff09",
@@ -13940,6 +14717,7 @@
   });
 
   const PLATFORM_CEILING = Object.freeze({
+    zhihuishu: Object.freeze([ "answer", "harvest", "course-automation" ]),
     ybu: Object.freeze([ "answer", "harvest" ]),
     learnin: Object.freeze([ "answer", "harvest", "course-automation" ]),
     olearn: Object.freeze([ "answer", "harvest", "course-automation" ]),
@@ -21403,7 +22181,7 @@
   }
 
   function isScopedLineHost(hostname) {
-    return [ "ybu.edu-gp.com", "www.learnin.com.cn", "cjzzxylearning.o-learn.cn", "degree.qingshuxuetang.com", "m.umu.cn", "learning.wencaischool.net", "www.mosoteach.cn" ].includes(hostname);
+    return [ ZHIHUISHU_SMART_COURSE_HOST, ZHIHUISHU_PREVIEW_HOST, "ybu.edu-gp.com", "www.learnin.com.cn", "cjzzxylearning.o-learn.cn", "degree.qingshuxuetang.com", "m.umu.cn", "learning.wencaischool.net", "www.mosoteach.cn" ].includes(hostname);
   }
 
   function canClaimScopedPage(document2) {
@@ -21414,6 +22192,7 @@
       try {
         const location2 = (_a2 = doc.defaultView) == null ? void 0 : _a2.location;
         if (!location2 || location2.hostname !== host) return false;
+        if (host === ZHIHUISHU_SMART_COURSE_HOST || host === ZHIHUISHU_PREVIEW_HOST) return canClaimZhihuishuSmartCourse(doc) || isCourseStudyUrl("zhihuishu", location2);
         if (host === "ybu.edu-gp.com") return canClaimYbuExam(doc);
         if (host === "www.mosoteach.cn") return mosoteachReviewLayout(location2) !== null || isCourseStudyUrl("mosoteach", location2) || /^\/web\/cc-detail\/[^/]+\/act\/quiz-answer\/[^/]+\/?$/u.test(location2.pathname);
         if (host === "www.learnin.com.cn") return isLearninTextHomework(doc) || isCourseStudyUrl("learnin", location2);
