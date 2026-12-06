@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         爱问答 · 网课学习助手
 // @namespace    aiask
-// @version      3.5.15
+// @version      3.5.16
 // @author       爱问答
 // @description  全平台网课答题助手，一键解析当前页面试题并获取答案，支持作业 / 考试 / 章节测验的自动收录与答题，题库未命中时可用 AI 辅助答题（需自备服务商 Key），视频与文档等课程学习任务自动推进。已适配【超星学习通、168 网校、湖北自考助学平台、江苏开放大学、国家开放大学、广东开放大学、安徽继续教育在线新版、柠檬文采、UMU 互动平台、青书学堂、云班课】，更多平台持续适配中...
 // @icon         data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCIgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByb2xlPSJpbWciIGFyaWEtbGFiZWw9IueIsemXruetlCI+CiAgPHJlY3Qgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iMTAiIGZpbGw9IiNDNzM5MUIiLz4KICA8cmVjdCB4PSIzLjUiIHk9IjMuNSIgd2lkdGg9IjU3IiBoZWlnaHQ9IjU3IiByeD0iNy41IiBmaWxsPSJub25lIiBzdHJva2U9IiNmZmYiIHN0cm9rZS1vcGFjaXR5PSIwLjU1IiBzdHJva2Utd2lkdGg9IjIiLz4KICA8dGV4dCB4PSIzMiIgeT0iMzMiIGZpbGw9IiNmZmYiIGZvbnQtZmFtaWx5PSJTb25ndGkgU0MsIE5vdG8gU2VyaWYgU0MsIFNpbVN1biwgc2VyaWYiIGZvbnQtc2l6ZT0iNDAiIGZvbnQtd2VpZ2h0PSI3MDAiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGRvbWluYW50LWJhc2VsaW5lPSJjZW50cmFsIj7pl648L3RleHQ+Cjwvc3ZnPgo=
@@ -25,7 +25,7 @@
 // @match        https://www.aiask.site/feedback.html
 // @match        https://www.aiask.site/feedback
 // @require      https://registry.npmmirror.com/vue/3.5.39/files/dist/vue.global.prod.js
-// @require      https://www.aiask.site/engine/aiask-engine-960914246a913e8c.js#sha256=960914246a913e8ca6f1157834838716a7e38ea1a356a38e9989b5acd2fcc0ba
+// @require      https://www.aiask.site/engine/aiask-engine-9196edc6e015832a.js#sha256=9196edc6e015832aa481b3a9e35087f0fc160866381563aa03bbe21909425852
 // @resource     chaoxingFontTable  https://www.aiask.site/assets/chaoxing-font-table.json
 // @connect      www.aiask.site
 // @connect      cx.icodef.com
@@ -182,9 +182,9 @@
 
   const IS_DEFAULT_BACKEND = BACKEND_BASE_URL === DEFAULT_BACKEND_BASE_URL;
 
-  const SCRIPT_VERSION = "3.5.15";
+  const SCRIPT_VERSION = "3.5.16";
 
-  const ENGINE_ID = "960914246a913e8c";
+  const ENGINE_ID = "9196edc6e015832a";
 
   const DEFAULT_ROOT_PUBLIC_JWK = protocol.PRODUCTION_ROOT_PUBLIC_JWK;
 
@@ -1205,6 +1205,25 @@
   const getAnnouncementAutoOpenedSeq = () => readAnnouncementSeq(ANNOUNCEMENT_AUTO_OPENED_SEQ_KEY);
 
   const setAnnouncementAutoOpenedSeq = n => _GM_setValue(ANNOUNCEMENT_AUTO_OPENED_SEQ_KEY, n);
+
+  const FEEDBACK_REPLY_STATE_KEY = "aiask_feedback_reply_state";
+
+  const getFeedbackReplyState = () => {
+    const raw = _GM_getValue(FEEDBACK_REPLY_STATE_KEY, null);
+    if (raw && typeof raw === "object") {
+      const {checkedAt: checkedAt, unseen: unseen} = raw;
+      if (typeof checkedAt === "number" && Number.isSafeInteger(checkedAt) && checkedAt >= 0 && typeof unseen === "number" && Number.isSafeInteger(unseen) && unseen >= 0 && unseen <= 50) return {
+        checkedAt: checkedAt,
+        unseen: unseen
+      };
+    }
+    return {
+      checkedAt: 0,
+      unseen: 0
+    };
+  };
+
+  const setFeedbackReplyState = state => _GM_setValue(FEEDBACK_REPLY_STATE_KEY, state);
 
   const UPDATE_LAST_CHECK_KEY = "aiask_update_last_check";
 
@@ -4652,7 +4671,9 @@
       if (response.status < 200 || response.status >= 300) return [];
       const payload = JSON.parse(response.body);
       if (!Array.isArray(payload.channels)) return [];
-      return payload.channels.map(toPublicChannel).filter(channel => channel !== null).sort((left, right) => left.order - right.order);
+      const channels = payload.channels.map(toPublicChannel).filter(channel => channel !== null).sort((left, right) => left.order - right.order);
+      if (false) ;
+      return channels;
     } catch {
       return [];
     }
@@ -7283,6 +7304,52 @@
     [CHA0XING_PACKAGE_IDS.newChapter]: Object.freeze([ "noSubmit" ])
   });
 
+  const MULTIPLE_IDS = "guokai.multipleIds";
+
+  const GUOKAI_HOOK_IDS = Object.freeze([ MULTIPLE_IDS ]);
+
+  function positiveId(id2) {
+    return typeof id2 === "number" && Number.isSafeInteger(id2) && id2 > 0;
+  }
+
+  function registerGuokaiHooks(registry, environment) {
+    core.registerLocalHook(registry, {
+      id: MULTIPLE_IDS,
+      phases: [ "capture" ],
+      capability: "runtime-read",
+      parseArgs: args => {
+        if (Object.keys(args).length !== 1 || !args.target) throw new Error("expected question target");
+        return args.target;
+      },
+      validateResult: v => v === null || typeof v === "object" && "subjectId" in v && typeof v.subjectId === "string" && "optionIds" in v && Array.isArray(v.optionIds) && v.optionIds.length <= 64 && v.optionIds.every(id2 => typeof id2 === "string"),
+      execute: (ref2, {signal: signal}) => {
+        var _a, _b;
+        if (!environment || signal.aborted) return null;
+        const {document: document2, location: location2} = environment.ctx;
+        if (location2.origin !== "https://lms.ouchn.cn" || !/^\/exam\/\d+\/subjects$/u.test(location2.pathname) || !/^#\/take(?:$|\?)/u.test(location2.hash)) return null;
+        const row = environment.refs.getDom(ref2);
+        if (row.ownerDocument !== document2 || !row.isConnected || !row.matches("li.subject.multiple_selection")) return null;
+        const angular = (_a = pageWindowForDocument(document2)) == null ? void 0 : _a.angular;
+        const subject = (_b = angular == null ? void 0 : angular.element(row).scope()) == null ? void 0 : _b.subject;
+        if (!angular || (subject == null ? void 0 : subject.type) !== "multiple_selection" || !positiveId(subject.id) || !Array.isArray(subject.options) || subject.options.length < 2 || subject.options.length > 64) return null;
+        const options = row.querySelectorAll("ol.subject-options > li.option");
+        if (options.length !== subject.options.length) return null;
+        const optionIds = [];
+        for (const el of options) {
+          const scope = angular.element(el).scope();
+          const option = scope == null ? void 0 : scope.option;
+          if ((scope == null ? void 0 : scope.subject) !== subject || !option || !subject.options.includes(option) || !positiveId(option.id) || el.querySelectorAll("input").length !== 1 || !el.querySelector('input[type="checkbox"]') || el.querySelectorAll(".option-content").length !== 1) return null;
+          optionIds.push(String(option.id));
+        }
+        if (new Set(optionIds).size !== optionIds.length) return null;
+        return {
+          subjectId: String(subject.id),
+          optionIds: optionIds
+        };
+      }
+    });
+  }
+
   const LEARNIN_HOOK_IDS = [ "learnin.paperReady", "learnin.capturePaper", "learnin.harvestPaper", "learnin.applyPlan" ];
 
   const TYPES$2 = [ "single", "multiple", "judge" ];
@@ -8970,6 +9037,11 @@
   }
 
   const PLATFORM_PRIVATE_HOOKS = Object.freeze({
+    guokai: Object.freeze({
+      primitiveIds: GUOKAI_HOOK_IDS,
+      registerForVerification: registry => registerGuokaiHooks(registry),
+      registerForRuntime: registerGuokaiHooks
+    }),
     ybu: Object.freeze({
       primitiveIds: YBU_EXAM_HOOK_IDS,
       registerForVerification: registry => registerYbuExamHooks(registry),
@@ -9062,7 +9134,7 @@
 
   const RULE_EXPRESSION_SERVICES = createRuleExpressionServices();
 
-  const RULE_ENGINE_VERSION = "1.21.0";
+  const RULE_ENGINE_VERSION = "1.22.0";
 
   const RULE_LIMITS = Object.freeze({
     maxSteps: 5e4,
@@ -9163,7 +9235,7 @@
     platform: "guokai",
     packageId: "guokai-lms-exam",
     hosts: Object.freeze([ "lms.ouchn.cn" ]),
-    policy: GENERIC_DOM_RULE_POLICY
+    policy: platformRulePolicy("guokai")
   }), Object.freeze({
     platform: "ougd",
     packageId: "ougd-course-quiz",
@@ -12961,6 +13033,135 @@
     }
   }
 
+  const SHAPE = protocol.FeedbackDiagnosticsSchema.shape;
+
+  const pick = (key, value) => {
+    if (value === null || value === void 0 || value === "") return void 0;
+    const parsed = SHAPE[key].safeParse(value);
+    return parsed.success ? parsed.data : void 0;
+  };
+
+  const pageTypeOf = input => input.examPage ? "exam" : input.coursePage ? "course" : "other";
+
+  const ruleIdOf = rule => {
+    if (!rule) return void 0;
+    const full = rule.variantId ? `${rule.packageId}/${rule.variantId}@${rule.version}` : `${rule.packageId}@${rule.version}`;
+    return pick("ruleId", full) ?? pick("ruleId", `${rule.packageId}@${rule.version}`);
+  };
+
+  function buildFeedbackDiagnostics(input) {
+    const diagnostics = {
+      line: "current",
+      platform: pick("platform", input.platform),
+      host: pick("host", input.hostname),
+      pageType: pageTypeOf(input),
+      ruleId: ruleIdOf(input.rule),
+      questionType: pick("questionType", input.questionType),
+      statusCode: pick("statusCode", input.statusCode)
+    };
+    return Object.fromEntries(Object.entries(diagnostics).filter(([, value]) => value !== void 0));
+  }
+
+  const statusToken = (prefix, code) => {
+    const body = code.toLowerCase().replace(/[^a-z0-9_.:-]+/g, "-").replace(/^-+|-+$/g, "");
+    if (!body) return null;
+    const token = `${prefix}.${body}`.slice(0, 64);
+    return pick("statusCode", token) ?? null;
+  };
+
+  const FEEDBACK_DIAGNOSTIC_LABELS = [ [ "line", "\u811a\u672c\u7ebf" ], [ "platform", "\u5e73\u53f0" ], [ "host", "\u57df\u540d" ], [ "pageType", "\u9875\u9762" ], [ "ruleId", "\u89c4\u5219" ], [ "questionType", "\u9898\u578b" ], [ "statusCode", "\u72b6\u6001" ] ];
+
+  const SUBMIT_MESSAGE = {
+    [protocol.AiAskCode.Invalid]: "\u5185\u5bb9\u81f3\u5c11 5 \u4e2a\u5b57\uff0c\u6700\u591a 1000 \u5b57",
+    [protocol.AiAskCode.Unauthorized]: "\u767b\u5f55\u672a\u901a\u8fc7\u9a8c\u8bc1\uff0c\u91cd\u65b0\u767b\u5f55\u540e\u518d\u63d0\u4ea4",
+    [protocol.AiAskCode.RateLimited]: "\u4e00\u5c0f\u65f6\u5185\u6700\u591a\u63d0\u4ea4 10 \u6761\uff0c\u7a0d\u540e\u518d\u8bd5",
+    [protocol.AiAskCode.Busy]: "\u670d\u52a1\u7e41\u5fd9\uff0c\u7a0d\u540e\u91cd\u8bd5"
+  };
+
+  async function submitFeedback(transport, baseUrl, request) {
+    try {
+      const response = await transport.send({
+        url: baseUrl + protocol.FEEDBACK_PATH,
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Idempotency-Key": protocol.randomUuid()
+        },
+        body: JSON.stringify(request),
+        timeoutMs: 8e3
+      });
+      const parsed = protocol.FeedbackResponseSchema.safeParse(JSON.parse(response.body));
+      if (!parsed.success) return {
+        ok: false,
+        message: SUBMIT_MESSAGE[protocol.AiAskCode.Busy]
+      };
+      const {code: code} = parsed.data;
+      if (code === protocol.AiAskCode.Ok) return {
+        ok: true
+      };
+      return {
+        ok: false,
+        message: SUBMIT_MESSAGE[code] ?? SUBMIT_MESSAGE[protocol.AiAskCode.Busy],
+        unauthorized: code === protocol.AiAskCode.Unauthorized
+      };
+    } catch {
+      return {
+        ok: false,
+        message: SUBMIT_MESSAGE[protocol.AiAskCode.Busy]
+      };
+    }
+  }
+
+  async function fetchFeedbackList(transport, baseUrl, limit = 20) {
+    try {
+      const response = await transport.send({
+        url: baseUrl + protocol.FEEDBACK_LIST_PATH,
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Idempotency-Key": protocol.randomUuid()
+        },
+        body: JSON.stringify({
+          limit: limit
+        }),
+        timeoutMs: 8e3
+      });
+      const parsed = protocol.FeedbackListResponseSchema.safeParse(JSON.parse(response.body));
+      if (!parsed.success || parsed.data.code !== protocol.AiAskCode.Ok) return null;
+      return parsed.data.items;
+    } catch {
+      return null;
+    }
+  }
+
+  async function markFeedbackSeen(transport, baseUrl, ids) {
+    if (!ids.length) return true;
+    try {
+      const response = await transport.send({
+        url: baseUrl + protocol.FEEDBACK_SEEN_PATH,
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Idempotency-Key": protocol.randomUuid()
+        },
+        body: JSON.stringify({
+          ids: ids.slice(0, 50)
+        }),
+        timeoutMs: 8e3
+      });
+      const parsed = protocol.FeedbackResponseSchema.safeParse(JSON.parse(response.body));
+      return parsed.success && parsed.data.code === protocol.AiAskCode.Ok;
+    } catch {
+      return false;
+    }
+  }
+
+  const unseenReplyIds = items => items.filter(protocol.isUnseenFeedbackReply).map(item => item.id);
+
+  const FEEDBACK_REPLY_CHECK_INTERVAL_MS = 30 * 6e4;
+
+  const shouldCheckFeedbackReplies = (state, now) => now < state.checkedAt || now - state.checkedAt >= FEEDBACK_REPLY_CHECK_INTERVAL_MS;
+
   const MESSAGE_UNAUTHORIZED = protocol.AiAskCode.Unauthorized;
 
   const ITEM_TYPES = new Set(protocol.HarvestRowSchema.shape.itemType.options);
@@ -15088,6 +15289,120 @@
     }
   });
 
+  const HTML_NS = "http://www.w3.org/1999/xhtml";
+
+  const ALLOWED_TAGS = new Set([ "p", "div", "br", "hr", "blockquote", "pre", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "li", "span", "strong", "b", "em", "i", "u", "s", "del", "ins", "sub", "sup", "small", "mark", "code", "a", "img" ]);
+
+  const VOID_TAGS = new Set([ "br", "hr", "img" ]);
+
+  const DROP_WITH_CONTENT = new Set([ "script", "style", "iframe", "frame", "frameset", "object", "embed", "applet", "svg", "math", "form", "input", "button", "textarea", "select", "option", "optgroup", "link", "meta", "base", "title", "head", "noscript", "template", "audio", "video", "source", "track", "canvas", "portal", "dialog", "details", "marquee", "xmp", "plaintext", "listing", "noembed", "noframes" ]);
+
+  const MAX_NESTING_DEPTH = 64;
+
+  const MAX_CLASS_TOKENS = 8;
+
+  const CLASS_TOKEN_RE = /^[a-zA-Z0-9_-]{1,64}$/u;
+
+  const escapeText = value => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+
+  const escapeAttr = value => value.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+
+  function sanitizeClassAttr(rawValue) {
+    if (!rawValue) return null;
+    const tokens = rawValue.split(/\s+/u).filter(token => CLASS_TOKEN_RE.test(token)).slice(0, MAX_CLASS_TOKENS);
+    return tokens.length > 0 ? tokens.join(" ") : null;
+  }
+
+  function stripNonTabNewlineControls(value) {
+    let out = "";
+    for (let i = 0; i < value.length; i += 1) {
+      const code = value.charCodeAt(i);
+      if (code <= 31 && code !== 9 && code !== 10 && code !== 13 || code === 127) {
+        continue;
+      }
+      out += value[i];
+    }
+    return out;
+  }
+
+  function sanitizeTextAttr(rawValue) {
+    if (!rawValue) return null;
+    const cleaned = stripNonTabNewlineControls(rawValue).trim().slice(0, 200);
+    return cleaned.length > 0 ? cleaned : null;
+  }
+
+  function sanitizeAnnouncementHtmlInBrowser(raw) {
+    if (!raw) return "";
+    if (typeof DOMParser === "undefined") {
+      return protocol.sanitizeAnnouncementHtml(raw);
+    }
+    let body = null;
+    try {
+      const doc = (new DOMParser).parseFromString(raw.replaceAll("\0", ""), "text/html");
+      body = (doc == null ? void 0 : doc.body) ?? null;
+    } catch {
+      return protocol.sanitizeAnnouncementHtml(raw);
+    }
+    if (!body) {
+      return protocol.sanitizeAnnouncementHtml(raw);
+    }
+    const walk = (node, depth, inAnchor) => {
+      if (node.nodeType === Node.TEXT_NODE) {
+        return escapeText(node.textContent ?? "");
+      }
+      if (node.nodeType !== Node.ELEMENT_NODE) return "";
+      const el = node;
+      if (el.namespaceURI && el.namespaceURI !== HTML_NS) return "";
+      const tag = el.tagName.toLowerCase();
+      if (DROP_WITH_CONTENT.has(tag)) return "";
+      const renderChildren = nextInAnchor => {
+        if (depth >= MAX_NESTING_DEPTH) return escapeText(el.textContent ?? "");
+        let html = "";
+        for (const child of Array.from(el.childNodes)) {
+          html += walk(child, depth + 1, nextInAnchor);
+        }
+        return html;
+      };
+      if (!ALLOWED_TAGS.has(tag)) {
+        return renderChildren(inAnchor);
+      }
+      const safeAttrs = [];
+      const classAttr = sanitizeClassAttr(el.getAttribute("class"));
+      if (classAttr) safeAttrs.push(`class="${escapeAttr(classAttr)}"`);
+      const titleAttr = sanitizeTextAttr(el.getAttribute("title"));
+      if (titleAttr) safeAttrs.push(`title="${escapeAttr(titleAttr)}"`);
+      if (tag === "img") {
+        const src = protocol.sanitizeSafeUrl(el.getAttribute("src") ?? void 0, false, {
+          decodeEntities: false
+        });
+        if (!src) return "";
+        const altAttr = sanitizeTextAttr(el.getAttribute("alt"));
+        const imgAttrs = [ `src="${escapeAttr(src)}"` ];
+        if (altAttr) imgAttrs.push(`alt="${escapeAttr(altAttr)}"`);
+        imgAttrs.push(...safeAttrs);
+        return `<img ${imgAttrs.join(" ")}>`;
+      }
+      if (VOID_TAGS.has(tag)) {
+        return safeAttrs.length > 0 ? `<${tag} ${safeAttrs.join(" ")}>` : `<${tag}>`;
+      }
+      if (tag === "a") {
+        const href = protocol.sanitizeSafeUrl(el.getAttribute("href") ?? void 0, true, {
+          decodeEntities: false
+        });
+        if (!href || inAnchor) return renderChildren(inAnchor);
+        const aAttrs = [ `href="${escapeAttr(href)}"`, 'target="_blank"', 'rel="noopener noreferrer"', ...safeAttrs ];
+        return `<a ${aAttrs.join(" ")}>${renderChildren(true)}</a>`;
+      }
+      const open = safeAttrs.length > 0 ? `<${tag} ${safeAttrs.join(" ")}>` : `<${tag}>`;
+      return `${open}${renderChildren(inAnchor)}</${tag}>`;
+    };
+    let out = "";
+    for (const child of Array.from(body.childNodes)) {
+      out += walk(child, 0, false);
+    }
+    return out;
+  }
+
   function formatClock(seconds2) {
     const total = Math.max(0, Math.floor(seconds2));
     const secs = String(total % 60).padStart(2, "0");
@@ -15434,91 +15749,91 @@
 
   const _hoisted_9 = {
     key: 1,
-    class: "anb update"
+    class: "anb"
   };
 
   const _hoisted_10 = {
-    key: 0,
     class: "t"
   };
 
   const _hoisted_11 = {
+    key: 2,
+    class: "anb update"
+  };
+
+  const _hoisted_12 = {
+    key: 0,
+    class: "t"
+  };
+
+  const _hoisted_13 = {
     key: 1,
     class: "t"
   };
 
-  const _hoisted_12 = {
-    key: 2,
+  const _hoisted_14 = {
+    key: 3,
     class: "subbar"
   };
 
-  const _hoisted_13 = [ "onClick" ];
-
-  const _hoisted_14 = {
-    key: 0,
-    class: "card"
-  };
-
-  const _hoisted_15 = {
-    class: "row"
-  };
+  const _hoisted_15 = [ "onClick" ];
 
   const _hoisted_16 = {
-    class: "tag neutral mono"
+    key: 0,
+    class: "card"
   };
 
   const _hoisted_17 = {
+    class: "row"
+  };
+
+  const _hoisted_18 = {
+    class: "tag neutral mono"
+  };
+
+  const _hoisted_19 = {
     class: "gate-h"
   };
 
-  const _hoisted_18 = [ "innerHTML" ];
+  const _hoisted_20 = [ "innerHTML" ];
 
-  const _hoisted_19 = {
+  const _hoisted_21 = {
     key: 1,
     class: "card"
   };
 
-  const _hoisted_20 = {
+  const _hoisted_22 = {
     class: "row"
   };
 
-  const _hoisted_21 = {
+  const _hoisted_23 = {
     class: "toolbar"
   };
 
-  const _hoisted_22 = [ "title" ];
+  const _hoisted_24 = [ "title" ];
 
-  const _hoisted_23 = {
+  const _hoisted_25 = {
     key: 0,
     class: "row"
   };
 
-  const _hoisted_24 = {
-    class: "mono cap-mute"
-  };
-
-  const _hoisted_25 = {
-    key: 0,
-    class: "mono cap-mute"
-  };
-
   const _hoisted_26 = {
-    key: 1,
     class: "mono cap-mute"
   };
 
   const _hoisted_27 = {
-    key: 2,
-    class: "skip"
+    key: 0,
+    class: "mono cap-mute"
   };
 
   const _hoisted_28 = {
-    class: "cap-mute"
+    key: 1,
+    class: "mono cap-mute"
   };
 
   const _hoisted_29 = {
     key: 2,
-    class: "standby"
+    class: "skip"
   };
 
   const _hoisted_30 = {
@@ -15526,76 +15841,76 @@
   };
 
   const _hoisted_31 = {
+    key: 2,
+    class: "standby"
+  };
+
+  const _hoisted_32 = {
+    class: "cap-mute"
+  };
+
+  const _hoisted_33 = {
     key: 3,
     class: "card"
   };
 
-  const _hoisted_32 = {
-    class: "row"
-  };
-
-  const _hoisted_33 = {
-    class: "tag neutral"
-  };
-
   const _hoisted_34 = {
-    class: "gate-h"
+    class: "row"
   };
 
   const _hoisted_35 = {
-    class: "cap-mute"
+    class: "tag neutral"
   };
 
   const _hoisted_36 = {
-    class: "toolbar"
+    class: "gate-h"
   };
 
   const _hoisted_37 = {
-    class: "grp"
+    class: "cap-mute"
   };
 
   const _hoisted_38 = {
-    class: "row"
-  };
-
-  const _hoisted_39 = {
-    class: "locator"
-  };
-
-  const _hoisted_40 = {
     class: "toolbar"
   };
 
+  const _hoisted_39 = {
+    class: "grp"
+  };
+
+  const _hoisted_40 = {
+    class: "row"
+  };
+
   const _hoisted_41 = {
-    key: 0,
-    class: "tag acc"
+    class: "locator"
   };
 
   const _hoisted_42 = {
-    class: "cap-mute"
+    class: "toolbar"
   };
 
   const _hoisted_43 = {
     key: 0,
-    class: "banner"
+    class: "tag acc"
   };
 
   const _hoisted_44 = {
-    class: "spacer"
+    class: "cap-mute"
   };
 
   const _hoisted_45 = {
-    key: 1,
-    class: "card done"
+    key: 0,
+    class: "banner"
   };
 
   const _hoisted_46 = {
-    class: "prow"
+    class: "spacer"
   };
 
   const _hoisted_47 = {
-    key: 0,
-    class: "cap-mute"
+    key: 1,
+    class: "card done"
   };
 
   const _hoisted_48 = {
@@ -15603,173 +15918,174 @@
   };
 
   const _hoisted_49 = {
-    class: "prow"
+    key: 0,
+    class: "cap-mute"
   };
 
   const _hoisted_50 = {
-    key: 0,
     class: "prow"
   };
 
   const _hoisted_51 = {
-    key: 1,
     class: "prow"
   };
 
   const _hoisted_52 = {
-    key: 2,
+    key: 0,
     class: "prow"
   };
 
   const _hoisted_53 = {
-    key: 3,
+    key: 1,
     class: "prow"
   };
 
   const _hoisted_54 = {
-    key: 4,
+    key: 2,
     class: "prow"
   };
 
   const _hoisted_55 = {
-    class: "cap-mute"
+    key: 3,
+    class: "prow"
   };
 
   const _hoisted_56 = {
-    class: "grp"
+    key: 4,
+    class: "prow"
   };
 
   const _hoisted_57 = {
-    key: 0,
     class: "cap-mute"
   };
 
   const _hoisted_58 = {
+    class: "grp"
+  };
+
+  const _hoisted_59 = {
+    key: 0,
+    class: "cap-mute"
+  };
+
+  const _hoisted_60 = {
     key: 1,
     class: "row"
   };
 
-  const _hoisted_59 = {
+  const _hoisted_61 = {
     class: "tag acc"
   };
 
-  const _hoisted_60 = {
+  const _hoisted_62 = {
     key: 2,
     class: "cap-mute"
   };
 
-  const _hoisted_61 = {
+  const _hoisted_63 = {
     key: 2,
     class: "grp"
   };
 
-  const _hoisted_62 = {
+  const _hoisted_64 = {
     class: "row"
   };
 
-  const _hoisted_63 = {
+  const _hoisted_65 = {
     key: 0,
     class: "toolbar"
   };
 
-  const _hoisted_64 = [ "disabled" ];
+  const _hoisted_66 = [ "disabled" ];
 
-  const _hoisted_65 = [ "disabled" ];
+  const _hoisted_67 = [ "disabled" ];
 
-  const _hoisted_66 = {
+  const _hoisted_68 = {
     class: "cap-mute"
   };
 
-  const _hoisted_67 = {
+  const _hoisted_69 = {
     key: 1,
     class: "cap-mute",
     role: "status"
   };
 
-  const _hoisted_68 = {
+  const _hoisted_70 = {
     key: 3,
     class: "card"
   };
 
-  const _hoisted_69 = {
+  const _hoisted_71 = {
     class: "cap-mute"
   };
 
-  const _hoisted_70 = [ "src", "alt" ];
+  const _hoisted_72 = [ "src", "alt" ];
 
-  const _hoisted_71 = {
+  const _hoisted_73 = {
     class: "toolbar"
   };
 
-  const _hoisted_72 = [ "disabled" ];
+  const _hoisted_74 = [ "disabled" ];
 
-  const _hoisted_73 = {
+  const _hoisted_75 = {
     key: 4,
     class: "card"
   };
 
-  const _hoisted_74 = {
+  const _hoisted_76 = {
     key: 0,
     class: "cap-mute"
   };
 
-  const _hoisted_75 = {
+  const _hoisted_77 = {
     class: "toolbar"
   };
 
-  const _hoisted_76 = [ "disabled" ];
+  const _hoisted_78 = [ "disabled" ];
 
-  const _hoisted_77 = {
+  const _hoisted_79 = {
     key: 5,
     class: "card",
     role: "status",
     "aria-live": "polite"
   };
 
-  const _hoisted_78 = {
+  const _hoisted_80 = {
     key: 0,
     class: "cap-mute"
   };
 
-  const _hoisted_79 = {
+  const _hoisted_81 = {
     class: "mono"
   };
 
-  const _hoisted_80 = {
-    class: "cap-mute"
-  };
-
-  const _hoisted_81 = {
-    class: "cap-mute"
-  };
-
   const _hoisted_82 = {
-    key: 1,
     class: "cap-mute"
   };
 
   const _hoisted_83 = {
+    class: "cap-mute"
+  };
+
+  const _hoisted_84 = {
+    key: 1,
+    class: "cap-mute"
+  };
+
+  const _hoisted_85 = {
     key: 3,
     class: "grp"
   };
 
-  const _hoisted_84 = {
+  const _hoisted_86 = {
     class: "grid"
   };
 
-  const _hoisted_85 = [ "onClick" ];
-
-  const _hoisted_86 = {
-    key: 4,
-    class: "card"
-  };
-
-  const _hoisted_87 = {
-    class: "row"
-  };
+  const _hoisted_87 = [ "onClick" ];
 
   const _hoisted_88 = {
-    class: "locator"
+    key: 4,
+    class: "card"
   };
 
   const _hoisted_89 = {
@@ -15781,7 +16097,7 @@
   };
 
   const _hoisted_91 = {
-    class: "row question-head"
+    class: "row"
   };
 
   const _hoisted_92 = {
@@ -15789,174 +16105,174 @@
   };
 
   const _hoisted_93 = {
-    class: "toolbar"
+    class: "row question-head"
   };
 
   const _hoisted_94 = {
-    key: 0,
-    class: "tag neutral"
+    class: "locator"
   };
 
-  const _hoisted_95 = [ "disabled" ];
-
-  const _hoisted_96 = [ "disabled" ];
-
-  const _hoisted_97 = {
-    class: "stem"
-  };
-
-  const _hoisted_98 = {
-    class: "stem-type"
-  };
-
-  const _hoisted_99 = {
-    class: "opts"
-  };
-
-  const _hoisted_100 = {
-    class: "answer-block"
-  };
-
-  const _hoisted_101 = {
-    class: "row"
-  };
-
-  const _hoisted_102 = {
+  const _hoisted_95 = {
     class: "toolbar"
   };
 
-  const _hoisted_103 = {
+  const _hoisted_96 = {
     key: 0,
     class: "tag neutral"
   };
 
+  const _hoisted_97 = [ "disabled" ];
+
+  const _hoisted_98 = [ "disabled" ];
+
+  const _hoisted_99 = {
+    class: "stem"
+  };
+
+  const _hoisted_100 = {
+    class: "stem-type"
+  };
+
+  const _hoisted_101 = {
+    class: "opts"
+  };
+
+  const _hoisted_102 = {
+    class: "answer-block"
+  };
+
+  const _hoisted_103 = {
+    class: "row"
+  };
+
   const _hoisted_104 = {
-    key: 1,
-    class: "tag neutral"
+    class: "toolbar"
   };
 
   const _hoisted_105 = {
-    key: 2,
+    key: 0,
     class: "tag neutral"
   };
 
   const _hoisted_106 = {
-    key: 0,
-    class: "cap-mute"
+    key: 1,
+    class: "tag neutral"
   };
 
   const _hoisted_107 = {
-    key: 0
+    key: 2,
+    class: "tag neutral"
   };
 
   const _hoisted_108 = {
-    key: 1,
+    key: 0,
     class: "cap-mute"
   };
 
   const _hoisted_109 = {
-    key: 2
+    key: 0
   };
 
   const _hoisted_110 = {
+    key: 1,
     class: "cap-mute"
   };
 
-  const _hoisted_111 = [ "href" ];
+  const _hoisted_111 = {
+    key: 2
+  };
 
   const _hoisted_112 = {
+    class: "cap-mute"
+  };
+
+  const _hoisted_113 = [ "href" ];
+
+  const _hoisted_114 = {
     key: 3,
     class: "cap-mute"
   };
 
-  const _hoisted_113 = {
+  const _hoisted_115 = {
     key: 4,
     class: "answer-list"
   };
 
-  const _hoisted_114 = {
+  const _hoisted_116 = {
     class: "answer-key"
   };
 
-  const _hoisted_115 = {
+  const _hoisted_117 = {
     class: "answer-value"
   };
 
-  const _hoisted_116 = {
+  const _hoisted_118 = {
     key: 0
   };
 
-  const _hoisted_117 = {
+  const _hoisted_119 = {
     key: 5,
     class: "answer-item"
   };
 
-  const _hoisted_118 = {
+  const _hoisted_120 = {
     class: "answer-value"
   };
 
-  const _hoisted_119 = {
+  const _hoisted_121 = {
     key: 6,
     class: "answer-value"
   };
 
-  const _hoisted_120 = {
+  const _hoisted_122 = {
     key: 0
   };
 
-  const _hoisted_121 = {
+  const _hoisted_123 = {
     key: 7,
     class: "cap-mute"
   };
 
-  const _hoisted_122 = {
+  const _hoisted_124 = {
     class: "grp"
   };
 
-  const _hoisted_123 = {
+  const _hoisted_125 = {
     class: "row"
   };
 
-  const _hoisted_124 = {
+  const _hoisted_126 = {
     class: "toolbar"
   };
 
-  const _hoisted_125 = {
+  const _hoisted_127 = {
     class: "tag acc"
   };
 
-  const _hoisted_126 = {
+  const _hoisted_128 = {
     class: "ent-top"
   };
 
-  const _hoisted_127 = {
+  const _hoisted_129 = {
     class: "ent-ty"
   };
 
-  const _hoisted_128 = {
-    class: "ent-tm mono"
-  };
-
-  const _hoisted_129 = {
-    key: 0,
-    class: "cap-mute"
-  };
-
   const _hoisted_130 = {
-    class: "ent-a"
+    class: "ent-tm mono"
   };
 
   const _hoisted_131 = {
     key: 0,
-    class: "ent-ops"
-  };
-
-  const _hoisted_132 = {
     class: "cap-mute"
   };
 
+  const _hoisted_132 = {
+    class: "ent-a"
+  };
+
   const _hoisted_133 = {
-    class: "standby"
+    key: 0,
+    class: "ent-ops"
   };
 
   const _hoisted_134 = {
@@ -15964,49 +16280,49 @@
   };
 
   const _hoisted_135 = {
+    class: "standby"
+  };
+
+  const _hoisted_136 = {
+    class: "cap-mute"
+  };
+
+  const _hoisted_137 = {
     key: 0,
     class: "grp"
   };
 
-  const _hoisted_136 = {
+  const _hoisted_138 = {
     class: "row"
   };
 
-  const _hoisted_137 = {
+  const _hoisted_139 = {
     class: "mono cap-mute"
   };
 
-  const _hoisted_138 = {
+  const _hoisted_140 = {
     class: "switch-row"
   };
 
-  const _hoisted_139 = [ "onClick", "aria-label" ];
+  const _hoisted_141 = [ "onClick", "aria-label" ];
 
-  const _hoisted_140 = {
+  const _hoisted_142 = {
     class: "lbl",
     style: {
       flex: "1"
     }
   };
 
-  const _hoisted_141 = {
+  const _hoisted_143 = {
     class: "cap-mute"
   };
 
-  const _hoisted_142 = {
+  const _hoisted_144 = {
     class: "row"
   };
 
-  const _hoisted_143 = {
-    class: "mono cap-mute"
-  };
-
-  const _hoisted_144 = {
-    class: "grp"
-  };
-
   const _hoisted_145 = {
-    class: "switch-row"
+    class: "mono cap-mute"
   };
 
   const _hoisted_146 = {
@@ -16022,64 +16338,66 @@
   };
 
   const _hoisted_149 = {
-    class: "row"
+    class: "switch-row"
   };
 
   const _hoisted_150 = {
-    class: "cap-mute"
+    class: "grp"
   };
 
   const _hoisted_151 = {
+    class: "row"
+  };
+
+  const _hoisted_152 = {
+    class: "cap-mute"
+  };
+
+  const _hoisted_153 = {
     key: 0,
     class: "alert"
   };
 
-  const _hoisted_152 = {
+  const _hoisted_154 = {
     key: 1,
     class: "alert"
   };
 
-  const _hoisted_153 = {
+  const _hoisted_155 = {
     class: "row"
   };
 
-  const _hoisted_154 = [ "disabled" ];
+  const _hoisted_156 = [ "disabled" ];
 
-  const _hoisted_155 = {
+  const _hoisted_157 = {
     key: 2,
     class: "cap-mute"
   };
 
-  const _hoisted_156 = {
+  const _hoisted_158 = {
     key: 4,
     class: "grp"
   };
 
-  const _hoisted_157 = {
+  const _hoisted_159 = {
     class: "row"
   };
 
-  const _hoisted_158 = [ "value" ];
-
-  const _hoisted_159 = {
-    class: "cap-mute"
-  };
-
-  const _hoisted_160 = {
-    key: 0,
-    class: "cap-mute"
-  };
+  const _hoisted_160 = [ "value" ];
 
   const _hoisted_161 = {
-    key: 1,
     class: "cap-mute"
   };
 
   const _hoisted_162 = {
-    class: "row"
+    key: 0,
+    class: "cap-mute"
   };
 
-  const _hoisted_163 = [ "value" ];
+  const _hoisted_163 = {
+    key: 1,
+    class: "cap-mute"
+  };
 
   const _hoisted_164 = {
     class: "row"
@@ -16088,191 +16406,189 @@
   const _hoisted_165 = [ "value" ];
 
   const _hoisted_166 = {
-    key: 0,
-    class: "cap-mute"
-  };
-
-  const _hoisted_167 = {
     class: "row"
   };
 
-  const _hoisted_168 = [ "value" ];
+  const _hoisted_167 = [ "value" ];
+
+  const _hoisted_168 = {
+    key: 0,
+    class: "cap-mute"
+  };
 
   const _hoisted_169 = {
     class: "row"
   };
 
-  const _hoisted_170 = [ "disabled" ];
+  const _hoisted_170 = [ "value" ];
 
   const _hoisted_171 = {
     class: "row"
   };
 
-  const _hoisted_172 = [ "value" ];
+  const _hoisted_172 = [ "disabled" ];
 
-  const _hoisted_173 = [ "value" ];
-
-  const _hoisted_174 = {
+  const _hoisted_173 = {
     class: "row"
   };
+
+  const _hoisted_174 = [ "value" ];
 
   const _hoisted_175 = [ "value" ];
 
-  const _hoisted_176 = [ "value" ];
+  const _hoisted_176 = {
+    class: "row"
+  };
 
   const _hoisted_177 = [ "value" ];
 
-  const _hoisted_178 = {
-    class: "row"
-  };
+  const _hoisted_178 = [ "value" ];
 
-  const _hoisted_179 = {
-    class: "row"
-  };
+  const _hoisted_179 = [ "value" ];
 
   const _hoisted_180 = {
+    class: "row"
+  };
+
+  const _hoisted_181 = {
+    class: "row"
+  };
+
+  const _hoisted_182 = {
     key: 1,
     class: "row"
   };
 
-  const _hoisted_181 = [ "value" ];
+  const _hoisted_183 = [ "value" ];
 
-  const _hoisted_182 = [ "value" ];
+  const _hoisted_184 = [ "value" ];
 
-  const _hoisted_183 = {
+  const _hoisted_185 = {
     key: 2,
     class: "cap-mute"
   };
 
-  const _hoisted_184 = [ "href" ];
+  const _hoisted_186 = [ "href" ];
 
-  const _hoisted_185 = {
+  const _hoisted_187 = {
     class: "row"
   };
 
-  const _hoisted_186 = [ "disabled" ];
+  const _hoisted_188 = [ "disabled" ];
 
-  const _hoisted_187 = {
+  const _hoisted_189 = {
     class: "cap-mute"
   };
 
-  const _hoisted_188 = {
+  const _hoisted_190 = {
     class: "switch-row"
   };
 
-  const _hoisted_189 = [ "disabled" ];
+  const _hoisted_191 = [ "disabled" ];
 
-  const _hoisted_190 = {
+  const _hoisted_192 = {
     class: "cap-mute"
   };
 
-  const _hoisted_191 = {
+  const _hoisted_193 = {
     key: 4,
     class: "switch-row"
   };
 
-  const _hoisted_192 = [ "disabled" ];
+  const _hoisted_194 = [ "disabled" ];
 
-  const _hoisted_193 = {
+  const _hoisted_195 = {
     key: 5,
     class: "cap-mute"
   };
 
-  const _hoisted_194 = {
+  const _hoisted_196 = {
     class: "row"
   };
 
-  const _hoisted_195 = [ "placeholder" ];
+  const _hoisted_197 = [ "placeholder" ];
 
-  const _hoisted_196 = [ "disabled" ];
+  const _hoisted_198 = [ "disabled" ];
 
-  const _hoisted_197 = {
+  const _hoisted_199 = {
     key: 6,
     class: "cap-mute"
   };
 
-  const _hoisted_198 = {
+  const _hoisted_200 = {
     class: "row"
   };
 
-  const _hoisted_199 = [ "disabled" ];
+  const _hoisted_201 = [ "disabled" ];
 
-  const _hoisted_200 = [ "disabled" ];
+  const _hoisted_202 = [ "disabled" ];
 
-  const _hoisted_201 = {
+  const _hoisted_203 = {
     class: "cap-mute"
   };
 
-  const _hoisted_202 = {
-    class: "switch-row"
-  };
-
-  const _hoisted_203 = {
-    class: "switch-row"
-  };
-
   const _hoisted_204 = {
-    key: 7,
     class: "switch-row"
   };
 
   const _hoisted_205 = {
+    class: "switch-row"
+  };
+
+  const _hoisted_206 = {
+    key: 7,
+    class: "switch-row"
+  };
+
+  const _hoisted_207 = {
     key: 8,
     class: "cap-mute"
   };
 
-  const _hoisted_206 = {
+  const _hoisted_208 = {
     class: "grp"
   };
 
-  const _hoisted_207 = {
+  const _hoisted_209 = {
     class: "switch-row"
   };
 
-  const _hoisted_208 = {
+  const _hoisted_210 = {
     class: "row"
   };
 
-  const _hoisted_209 = {
+  const _hoisted_211 = {
     class: "mono cap-mute"
   };
 
-  const _hoisted_210 = {
+  const _hoisted_212 = {
     key: 0,
     class: "cap-mute"
   };
 
-  const _hoisted_211 = {
+  const _hoisted_213 = {
     class: "row"
   };
 
-  const _hoisted_212 = {
+  const _hoisted_214 = {
     class: "cap-mute"
   };
 
-  const _hoisted_213 = {
+  const _hoisted_215 = {
     class: "grp"
   };
 
-  const _hoisted_214 = [ "onClick", "aria-label" ];
+  const _hoisted_216 = [ "onClick", "aria-label" ];
 
-  const _hoisted_215 = {
+  const _hoisted_217 = {
     class: "lbl",
     style: {
       flex: "1"
     }
   };
 
-  const _hoisted_216 = {
-    class: "prev"
-  };
-
-  const _hoisted_217 = {
-    class: "prow"
-  };
-
   const _hoisted_218 = {
-    class: "prow"
+    class: "prev"
   };
 
   const _hoisted_219 = {
@@ -16280,7 +16596,6 @@
   };
 
   const _hoisted_220 = {
-    key: 0,
     class: "prow"
   };
 
@@ -16290,109 +16605,109 @@
 
   const _hoisted_222 = {
     key: 0,
-    class: "alert"
-  };
-
-  const _hoisted_223 = {
-    class: "prev"
-  };
-
-  const _hoisted_224 = {
     class: "prow"
   };
 
+  const _hoisted_223 = {
+    class: "prow"
+  };
+
+  const _hoisted_224 = {
+    key: 0,
+    class: "alert"
+  };
+
   const _hoisted_225 = {
-    class: "toolbar"
+    class: "prev"
   };
 
   const _hoisted_226 = {
-    class: "cap-mute mono"
+    class: "prow"
   };
 
   const _hoisted_227 = {
-    class: "meter"
+    class: "toolbar"
   };
 
   const _hoisted_228 = {
-    key: 0,
-    class: "alert"
+    class: "cap-mute mono"
   };
 
   const _hoisted_229 = {
-    key: 1,
-    class: "alert"
+    class: "meter"
   };
 
   const _hoisted_230 = {
-    key: 2,
-    class: "cap-mute"
+    key: 0,
+    class: "alert"
   };
 
   const _hoisted_231 = {
-    key: 0,
+    key: 1,
     class: "alert"
   };
 
   const _hoisted_232 = {
-    key: 1,
+    key: 2,
     class: "cap-mute"
   };
 
   const _hoisted_233 = {
-    key: 4,
-    class: "cap-mute"
+    key: 0,
+    class: "alert"
   };
 
   const _hoisted_234 = {
-    key: 5,
+    key: 1,
     class: "cap-mute"
   };
 
   const _hoisted_235 = {
-    class: "ent-top"
+    key: 4,
+    class: "cap-mute"
   };
 
   const _hoisted_236 = {
-    class: "ent-ty"
+    key: 5,
+    class: "cap-mute"
   };
 
   const _hoisted_237 = {
-    key: 0,
-    class: "ent-ty"
+    class: "ent-top"
   };
 
   const _hoisted_238 = {
-    key: 1,
     class: "ent-ty"
   };
 
   const _hoisted_239 = {
-    key: 2,
+    key: 0,
     class: "ent-ty"
   };
 
   const _hoisted_240 = {
+    key: 1,
+    class: "ent-ty"
+  };
+
+  const _hoisted_241 = {
+    key: 2,
+    class: "ent-ty"
+  };
+
+  const _hoisted_242 = {
     class: "ent-tm"
   };
 
-  const _hoisted_241 = [ "aria-label", "onClick" ];
+  const _hoisted_243 = [ "aria-label", "onClick" ];
 
-  const _hoisted_242 = {
+  const _hoisted_244 = {
     class: "ent-a"
   };
 
-  const _hoisted_243 = {
+  const _hoisted_245 = {
     key: 0,
     class: "ent-ops"
-  };
-
-  const _hoisted_244 = {
-    class: "cap-mute"
-  };
-
-  const _hoisted_245 = {
-    key: 6,
-    class: "cap-mute"
   };
 
   const _hoisted_246 = {
@@ -16400,355 +16715,431 @@
   };
 
   const _hoisted_247 = {
-    key: 0
+    key: 6,
+    class: "cap-mute"
   };
 
   const _hoisted_248 = {
-    class: "statcard"
+    class: "cap-mute"
   };
 
   const _hoisted_249 = {
-    class: "row"
+    key: 0
   };
 
   const _hoisted_250 = {
+    class: "statcard"
+  };
+
+  const _hoisted_251 = {
+    class: "row"
+  };
+
+  const _hoisted_252 = {
     key: 0,
     class: "statgrid"
   };
 
-  const _hoisted_251 = {
+  const _hoisted_253 = {
     key: 0
   };
 
-  const _hoisted_252 = {
+  const _hoisted_254 = {
     key: 1
   };
 
-  const _hoisted_253 = {
-    key: 1,
-    class: "cap-mute"
-  };
-
-  const _hoisted_254 = {
-    key: 2,
-    class: "cap-mute"
-  };
-
   const _hoisted_255 = {
-    key: 3,
+    key: 1,
     class: "cap-mute"
   };
 
   const _hoisted_256 = {
-    key: 4,
+    key: 2,
     class: "cap-mute"
   };
 
   const _hoisted_257 = {
-    class: "cap-mute"
-  };
-
-  const _hoisted_258 = {
-    class: "row"
-  };
-
-  const _hoisted_259 = [ "disabled" ];
-
-  const _hoisted_260 = {
-    key: 0,
-    class: "cap-mute"
-  };
-
-  const _hoisted_261 = {
-    key: 5,
-    class: "alert"
-  };
-
-  const _hoisted_262 = {
-    class: "grp"
-  };
-
-  const _hoisted_263 = {
-    class: "log-filter"
-  };
-
-  const _hoisted_264 = [ "onClick" ];
-
-  const _hoisted_265 = {
-    key: 0,
-    class: "log-list"
-  };
-
-  const _hoisted_266 = {
-    class: "log-time mono"
-  };
-
-  const _hoisted_267 = {
-    class: "log-msg"
-  };
-
-  const _hoisted_268 = {
-    key: 0,
-    class: "log-repeat mono"
-  };
-
-  const _hoisted_269 = {
-    key: 1,
-    class: "cap-mute"
-  };
-
-  const _hoisted_270 = {
-    class: "grp"
-  };
-
-  const _hoisted_271 = [ "disabled" ];
-
-  const _hoisted_272 = {
-    key: 0,
-    class: "cap-mute"
-  };
-
-  const _hoisted_273 = {
-    key: 0,
-    class: "mono"
-  };
-
-  const _hoisted_274 = {
-    key: 1,
-    class: "mono"
-  };
-
-  const _hoisted_275 = {
-    key: 1,
-    class: "cap-mute"
-  };
-
-  const _hoisted_276 = {
-    key: 1,
-    class: "rule-meta"
-  };
-
-  const _hoisted_277 = {
-    class: "rule-row"
-  };
-
-  const _hoisted_278 = {
-    class: "rule-value"
-  };
-
-  const _hoisted_279 = {
-    key: 0,
-    class: "rule-row"
-  };
-
-  const _hoisted_280 = {
-    class: "rule-value"
-  };
-
-  const _hoisted_281 = {
-    key: 1,
-    class: "rule-row"
-  };
-
-  const _hoisted_282 = {
-    class: "rule-value"
-  };
-
-  const _hoisted_283 = {
-    key: 2,
-    class: "rule-row"
-  };
-
-  const _hoisted_284 = {
-    class: "rule-value"
-  };
-
-  const _hoisted_285 = {
-    key: 2,
-    class: "cap-mute"
-  };
-
-  const _hoisted_286 = {
-    class: "actbar"
-  };
-
-  const _hoisted_287 = {
-    key: 0,
-    class: "prev"
-  };
-
-  const _hoisted_288 = {
-    class: "prow"
-  };
-
-  const _hoisted_289 = {
-    class: "prow"
-  };
-
-  const _hoisted_290 = [ "disabled" ];
-
-  const _hoisted_291 = [ "disabled" ];
-
-  const _hoisted_292 = {
-    key: 0,
-    class: "prog"
-  };
-
-  const _hoisted_293 = {
-    class: "stat"
-  };
-
-  const _hoisted_294 = {
-    class: "ticks"
-  };
-
-  const _hoisted_295 = {
-    key: 1,
-    class: "toolbar"
-  };
-
-  const _hoisted_296 = [ "disabled" ];
-
-  const _hoisted_297 = {
-    key: 0,
-    class: "toolbar"
-  };
-
-  const _hoisted_298 = {
-    key: 1,
-    class: "toolbar"
-  };
-
-  const _hoisted_299 = {
-    key: 2,
-    class: "toolbar"
-  };
-
-  const _hoisted_300 = [ "disabled" ];
-
-  const _hoisted_301 = {
-    class: "actbar-foot"
-  };
-
-  const _hoisted_302 = {
-    class: "cap-mute mono"
-  };
-
-  const _hoisted_303 = {
-    key: 4,
-    class: "pop"
-  };
-
-  const _hoisted_304 = {
-    class: "toolbar"
-  };
-
-  const _hoisted_305 = [ "disabled" ];
-
-  const _hoisted_306 = [ "disabled" ];
-
-  const _hoisted_307 = [ "disabled" ];
-
-  const _hoisted_308 = {
-    class: "toolbar"
-  };
-
-  const _hoisted_309 = [ "disabled" ];
-
-  const _hoisted_310 = [ "disabled" ];
-
-  const _hoisted_311 = {
-    key: 2,
-    class: "cap-mute"
-  };
-
-  const _hoisted_312 = {
-    class: "home-user"
-  };
-
-  const _hoisted_313 = {
-    class: "ava lg"
-  };
-
-  const _hoisted_314 = {
-    class: "home-meta"
-  };
-
-  const _hoisted_315 = {
-    class: "ctitle"
-  };
-
-  const _hoisted_316 = {
-    key: 0,
-    class: "cap-mute"
-  };
-
-  const _hoisted_317 = [ "disabled" ];
-
-  const _hoisted_318 = [ "disabled" ];
-
-  const _hoisted_319 = {
-    key: 2,
-    class: "cap-mute"
-  };
-
-  const _hoisted_320 = {
-    class: "row"
-  };
-
-  const _hoisted_321 = {
-    key: 0,
-    class: "toolbar"
-  };
-
-  const _hoisted_322 = {
-    class: "balance"
-  };
-
-  const _hoisted_323 = {
-    key: 1,
-    class: "cap-mute"
-  };
-
-  const _hoisted_324 = {
-    key: 1,
-    class: "cap-mute"
-  };
-
-  const _hoisted_325 = {
-    key: 2,
-    class: "toolbar"
-  };
-
-  const _hoisted_326 = [ "disabled" ];
-
-  const _hoisted_327 = {
     key: 3,
     class: "cap-mute"
   };
 
-  const _hoisted_328 = {
+  const _hoisted_258 = {
     key: 4,
     class: "cap-mute"
   };
 
-  const _hoisted_329 = {
-    class: "row sep-top"
-  };
-
-  const _hoisted_330 = {
+  const _hoisted_259 = {
     class: "cap-mute"
   };
 
-  const _hoisted_331 = {
+  const _hoisted_260 = {
+    class: "row"
+  };
+
+  const _hoisted_261 = [ "disabled" ];
+
+  const _hoisted_262 = {
+    key: 0,
+    class: "cap-mute"
+  };
+
+  const _hoisted_263 = {
     key: 5,
+    class: "alert"
+  };
+
+  const _hoisted_264 = {
+    class: "grp"
+  };
+
+  const _hoisted_265 = {
+    class: "toolbar"
+  };
+
+  const _hoisted_266 = [ "onClick" ];
+
+  const _hoisted_267 = {
+    class: "statgrid"
+  };
+
+  const _hoisted_268 = [ "disabled" ];
+
+  const _hoisted_269 = {
+    key: 0,
+    class: "cap-mute"
+  };
+
+  const _hoisted_270 = {
+    class: "cap-mute"
+  };
+
+  const _hoisted_271 = {
+    key: 0,
+    class: "cap-mute"
+  };
+
+  const _hoisted_272 = {
+    key: 1,
+    class: "cap-mute"
+  };
+
+  const _hoisted_273 = {
+    key: 2,
+    class: "cap-mute"
+  };
+
+  const _hoisted_274 = {
+    class: "row"
+  };
+
+  const _hoisted_275 = {
+    class: "cap-mute mono"
+  };
+
+  const _hoisted_276 = {
+    key: 0,
+    class: "tag acc"
+  };
+
+  const _hoisted_277 = {
+    key: 1,
+    class: "tag neutral"
+  };
+
+  const _hoisted_278 = {
+    class: "fb-body"
+  };
+
+  const _hoisted_279 = {
+    key: 0,
+    class: "fb-reply"
+  };
+
+  const _hoisted_280 = {
+    class: "grp"
+  };
+
+  const _hoisted_281 = {
+    class: "log-filter"
+  };
+
+  const _hoisted_282 = [ "onClick" ];
+
+  const _hoisted_283 = {
+    key: 0,
+    class: "log-list"
+  };
+
+  const _hoisted_284 = {
+    class: "log-time mono"
+  };
+
+  const _hoisted_285 = {
+    class: "log-msg"
+  };
+
+  const _hoisted_286 = {
+    key: 0,
+    class: "log-repeat mono"
+  };
+
+  const _hoisted_287 = {
+    key: 1,
+    class: "cap-mute"
+  };
+
+  const _hoisted_288 = {
+    class: "grp"
+  };
+
+  const _hoisted_289 = [ "disabled" ];
+
+  const _hoisted_290 = {
+    key: 0,
+    class: "cap-mute"
+  };
+
+  const _hoisted_291 = {
+    key: 0,
+    class: "mono"
+  };
+
+  const _hoisted_292 = {
+    key: 1,
+    class: "mono"
+  };
+
+  const _hoisted_293 = {
+    key: 1,
+    class: "cap-mute"
+  };
+
+  const _hoisted_294 = {
+    key: 1,
+    class: "rule-meta"
+  };
+
+  const _hoisted_295 = {
+    class: "rule-row"
+  };
+
+  const _hoisted_296 = {
+    class: "rule-value"
+  };
+
+  const _hoisted_297 = {
+    key: 0,
+    class: "rule-row"
+  };
+
+  const _hoisted_298 = {
+    class: "rule-value"
+  };
+
+  const _hoisted_299 = {
+    key: 1,
+    class: "rule-row"
+  };
+
+  const _hoisted_300 = {
+    class: "rule-value"
+  };
+
+  const _hoisted_301 = {
+    key: 2,
+    class: "rule-row"
+  };
+
+  const _hoisted_302 = {
+    class: "rule-value"
+  };
+
+  const _hoisted_303 = {
+    key: 2,
+    class: "cap-mute"
+  };
+
+  const _hoisted_304 = {
+    class: "actbar"
+  };
+
+  const _hoisted_305 = {
+    key: 0,
+    class: "prev"
+  };
+
+  const _hoisted_306 = {
+    class: "prow"
+  };
+
+  const _hoisted_307 = {
+    class: "prow"
+  };
+
+  const _hoisted_308 = [ "disabled" ];
+
+  const _hoisted_309 = [ "disabled" ];
+
+  const _hoisted_310 = {
+    key: 0,
+    class: "prog"
+  };
+
+  const _hoisted_311 = {
+    class: "stat"
+  };
+
+  const _hoisted_312 = {
+    class: "ticks"
+  };
+
+  const _hoisted_313 = {
+    key: 1,
+    class: "toolbar"
+  };
+
+  const _hoisted_314 = [ "disabled" ];
+
+  const _hoisted_315 = {
+    key: 0,
+    class: "toolbar"
+  };
+
+  const _hoisted_316 = {
+    key: 1,
+    class: "toolbar"
+  };
+
+  const _hoisted_317 = {
+    key: 2,
+    class: "toolbar"
+  };
+
+  const _hoisted_318 = [ "disabled" ];
+
+  const _hoisted_319 = {
+    class: "actbar-foot"
+  };
+
+  const _hoisted_320 = {
+    class: "cap-mute mono"
+  };
+
+  const _hoisted_321 = {
+    key: 5,
+    class: "pop"
+  };
+
+  const _hoisted_322 = {
+    class: "toolbar"
+  };
+
+  const _hoisted_323 = [ "disabled" ];
+
+  const _hoisted_324 = [ "disabled" ];
+
+  const _hoisted_325 = [ "disabled" ];
+
+  const _hoisted_326 = {
+    class: "toolbar"
+  };
+
+  const _hoisted_327 = [ "disabled" ];
+
+  const _hoisted_328 = [ "disabled" ];
+
+  const _hoisted_329 = {
+    key: 2,
+    class: "cap-mute"
+  };
+
+  const _hoisted_330 = {
+    class: "home-user"
+  };
+
+  const _hoisted_331 = {
+    class: "ava lg"
+  };
+
+  const _hoisted_332 = {
+    class: "home-meta"
+  };
+
+  const _hoisted_333 = {
+    class: "ctitle"
+  };
+
+  const _hoisted_334 = {
+    key: 0,
+    class: "cap-mute"
+  };
+
+  const _hoisted_335 = [ "disabled" ];
+
+  const _hoisted_336 = [ "disabled" ];
+
+  const _hoisted_337 = {
+    key: 2,
+    class: "cap-mute"
+  };
+
+  const _hoisted_338 = {
+    class: "row"
+  };
+
+  const _hoisted_339 = {
+    key: 0,
+    class: "toolbar"
+  };
+
+  const _hoisted_340 = {
+    class: "balance"
+  };
+
+  const _hoisted_341 = {
+    key: 1,
+    class: "cap-mute"
+  };
+
+  const _hoisted_342 = {
+    key: 1,
+    class: "cap-mute"
+  };
+
+  const _hoisted_343 = {
+    key: 2,
+    class: "toolbar"
+  };
+
+  const _hoisted_344 = [ "disabled" ];
+
+  const _hoisted_345 = {
+    key: 3,
+    class: "cap-mute"
+  };
+
+  const _hoisted_346 = {
+    key: 4,
+    class: "cap-mute"
+  };
+
+  const _hoisted_347 = {
+    class: "row sep-top"
+  };
+
+  const _hoisted_348 = {
+    class: "cap-mute"
+  };
+
+  const _hoisted_349 = {
+    key: 6,
     class: "captcha-cover",
     role: "dialog",
     "aria-modal": "true",
     "aria-label": "\u5b8c\u6210\u6ce8\u518c\u4eba\u673a\u9a8c\u8bc1"
   };
 
-  const _hoisted_332 = {
+  const _hoisted_350 = {
     class: "captcha-card"
   };
 
@@ -17070,6 +17461,7 @@
       const announcementReadSeq = vue.ref(getAnnouncementReadSeq());
       const announcementAutoOpenedSeq = vue.ref(getAnnouncementAutoOpenedSeq());
       const announcementUnread = vue.computed(() => !!announcement.value && announcement.value.seq > announcementReadSeq.value);
+      const announcementHtml = vue.computed(() => announcement.value ? sanitizeAnnouncementHtmlInBrowser(announcement.value.html) : "");
       const announcementTime = vue.computed(() => {
         var _a2;
         const iso = (_a2 = announcement.value) == null ? void 0 : _a2.updatedAt;
@@ -17342,6 +17734,197 @@
         if (cardSession.value) authMode.value = "card";
         if (!username.value) username.value = accountName.value;
       };
+      const feedbackKind = vue.ref("bug");
+      const FEEDBACK_KINDS = [ "bug", "feature", "question" ];
+      const feedbackContent = vue.ref("");
+      const feedbackContact = vue.ref("");
+      const feedbackSending = vue.ref(false);
+      const feedbackNote = vue.ref("");
+      const feedbackCanSubmit = vue.computed(() => loggedIn.value && !cardSession.value);
+      const feedbackItems = vue.ref(null);
+      const feedbackListOpen = vue.ref(false);
+      const feedbackListLoading = vue.ref(false);
+      const feedbackListNote = vue.ref("");
+      const feedbackFreshIds = vue.ref(new Set);
+      const feedbackReplyState = vue.ref(getFeedbackReplyState());
+      const feedbackReplyBanner = vue.computed(() => feedbackCanSubmit.value && feedbackReplyState.value.unseen > 0 && !announcementUnread.value);
+      const feedbackStatusCode = () => {
+        var _a2, _b2, _c;
+        const capture = lastCaptureFailure.value;
+        if (capture) {
+          const token = statusToken("capture", capture);
+          if (token) return token;
+        }
+        const current = cur.value;
+        if (current && current.status !== "hit" && current.status !== "pending") {
+          const token = current.status === "unsafe" && current.unsafeReason ? statusToken("q.unsafe", current.unsafeReason) : statusToken("q", current.status);
+          if (token) return token;
+        }
+        const outcome = submitOutcome.value;
+        if (outcome && outcome !== "submitted" && outcome !== "confirm-accepted" && outcome !== "off" && outcome !== "no-items") {
+          const token = statusToken("submit", outcome);
+          if (token) return token;
+        }
+        const stop = (_b2 = (_a2 = ruleDiag.value) == null ? void 0 : _a2.walker.session) == null ? void 0 : _b2.lastStop;
+        if (stop) {
+          const token = statusToken("walk", String(stop));
+          if (token) return token;
+        }
+        const commit = (_c = ruleDiag.value) == null ? void 0 : _c.commit.last;
+        if (commit) return statusToken("commit", String(commit));
+        return null;
+      };
+      const isAnyFrameExamPage = root => {
+        const queue = [ root ];
+        const seen = new Set;
+        while (queue.length > 0 && seen.size < 16) {
+          const doc = queue.shift();
+          if (!doc || seen.has(doc)) continue;
+          seen.add(doc);
+          if (isExamPage(doc)) return true;
+          const frames = doc.querySelectorAll("iframe, frame");
+          for (const frame of frames) {
+            try {
+              const child = frame.contentDocument;
+              if (child && !seen.has(child)) queue.push(child);
+            } catch {}
+          }
+        }
+        return false;
+      };
+      const currentFeedbackDiagnostics = () => {
+        var _a2;
+        return buildFeedbackDiagnostics({
+          platform: platform.value,
+          hostname: location.hostname,
+          examPage: isAnyFrameExamPage(document),
+          coursePage: onCourseStudyPage.value,
+          rule: ruleDiag.value ? {
+            packageId: ruleDiag.value.packageId,
+            variantId: ruleDiag.value.variantId,
+            version: ruleDiag.value.version
+          } : null,
+          questionType: ((_a2 = cur.value) == null ? void 0 : _a2.q.type) ?? null,
+          statusCode: feedbackStatusCode()
+        });
+      };
+      const feedbackDiagnostics = vue.computed(() => currentFeedbackDiagnostics());
+      const feedbackDiagRows = vue.computed(() => {
+        const diagnostics = feedbackDiagnostics.value;
+        const display = key => {
+          const value = diagnostics[key];
+          if (value === void 0) return void 0;
+          if (key === "line") return protocol.FEEDBACK_LINE_LABEL[diagnostics.line];
+          if (key === "pageType" && diagnostics.pageType) return protocol.FEEDBACK_PAGE_TYPE_LABEL[diagnostics.pageType];
+          if (key === "platform") return platformLabel.value || String(value);
+          if (key === "questionType") return QUESTION_TYPE_LABELS[value] ?? String(value);
+          return String(value);
+        };
+        return [ {
+          label: "\u7248\u672c",
+          value: SCRIPT_VERSION
+        }, ...FEEDBACK_DIAGNOSTIC_LABELS.flatMap(([key, label]) => {
+          const value = display(key);
+          return value ? [ {
+            label: label,
+            value: value
+          } ] : [];
+        }) ];
+      });
+      const saveFeedbackReplyState = unseen => {
+        const state = {
+          checkedAt: Date.now(),
+          unseen: unseen
+        };
+        feedbackReplyState.value = state;
+        setFeedbackReplyState(state);
+      };
+      const resetFeedbackReplies = () => {
+        feedbackItems.value = null;
+        feedbackFreshIds.value = new Set;
+        feedbackListOpen.value = false;
+        feedbackReplyState.value = {
+          checkedAt: 0,
+          unseen: 0
+        };
+        setFeedbackReplyState(feedbackReplyState.value);
+      };
+      async function checkFeedbackReplies(force = false) {
+        if (!feedbackCanSubmit.value) return;
+        if (!force && !shouldCheckFeedbackReplies(feedbackReplyState.value, Date.now())) return;
+        const token = getToken();
+        if (!token) return;
+        const items = await fetchFeedbackList(aiaskTransport, BACKEND_BASE_URL);
+        if (!items || getToken() !== token) return;
+        feedbackItems.value = items;
+        const unseen = unseenReplyIds(items).length;
+        saveFeedbackReplyState(unseen);
+        if (unseen) pushLog(`\u5ba2\u670d\u56de\u590d\u4e86 ${unseen} \u6761\u53cd\u9988`, "info");
+      }
+      async function loadFeedbackList() {
+        if (!feedbackCanSubmit.value || feedbackListLoading.value) return;
+        const token = getToken();
+        if (!token) return;
+        feedbackListLoading.value = true;
+        feedbackListNote.value = "";
+        const items = await fetchFeedbackList(aiaskTransport, BACKEND_BASE_URL);
+        feedbackListLoading.value = false;
+        if (getToken() !== token) return;
+        if (!items) {
+          feedbackListNote.value = "\u8bfb\u53d6\u5931\u8d25\uff0c\u7a0d\u540e\u518d\u8bd5\u3002";
+          return;
+        }
+        feedbackItems.value = items;
+        const unseen = unseenReplyIds(items);
+        feedbackFreshIds.value = new Set(unseen);
+        const marked = await markFeedbackSeen(aiaskTransport, BACKEND_BASE_URL, unseen);
+        if (getToken() !== token) return;
+        saveFeedbackReplyState(marked ? 0 : unseen.length);
+      }
+      const toggleFeedbackList = () => {
+        feedbackListOpen.value = !feedbackListOpen.value;
+        if (feedbackListOpen.value) void loadFeedbackList();
+      };
+      const openFeedbackReplies = () => {
+        tab.value = "system";
+        systemSub.value = "diag";
+        feedbackListOpen.value = true;
+        void loadFeedbackList();
+      };
+      async function sendFeedback() {
+        if (feedbackSending.value || !feedbackCanSubmit.value) return;
+        const content2 = feedbackContent.value.trim();
+        if (content2.length < 5) {
+          feedbackNote.value = "\u5185\u5bb9\u81f3\u5c11 5 \u4e2a\u5b57\u3002";
+          return;
+        }
+        const contact = feedbackContact.value.trim();
+        feedbackSending.value = true;
+        feedbackNote.value = "";
+        const result = await submitFeedback(aiaskTransport, BACKEND_BASE_URL, {
+          kind: feedbackKind.value,
+          content: content2,
+          ...contact ? {
+            contact: contact
+          } : {},
+          scriptVersion: SCRIPT_VERSION,
+          diagnostics: currentFeedbackDiagnostics()
+        });
+        feedbackSending.value = false;
+        if (result.ok) {
+          feedbackContent.value = "";
+          feedbackNote.value = "\u5df2\u63d0\u4ea4\u3002\u5ba2\u670d\u56de\u590d\u540e\uff0c\u9762\u677f\u9876\u90e8\u4f1a\u63d0\u793a\u3002";
+          pushLog("\u53cd\u9988\u5df2\u63d0\u4ea4", "info");
+          if (feedbackListOpen.value) void loadFeedbackList(); else feedbackItems.value = null;
+          return;
+        }
+        feedbackNote.value = result.message;
+        if (result.unauthorized) markAuthStale();
+      }
+      const feedbackTime = iso => new Date(iso).toLocaleString("zh-CN", {
+        dateStyle: "short",
+        timeStyle: "short"
+      });
       const logout = () => {
         clearToken();
         accountToken = "";
@@ -17354,6 +17937,7 @@
         authMode.value = "account";
         cardLoginCode.value = "";
         username.value = accountName.value;
+        resetFeedbackReplies();
         pushLog("\u5df2\u9000\u51fa\u767b\u5f55", "info");
         discard();
       };
@@ -17373,6 +17957,8 @@
         emailBound.value = null;
         authStale.value = false;
         authMsg.value = "";
+        resetFeedbackReplies();
+        void checkFeedbackReplies(true);
         return true;
       }
       const onWindowFocus = () => {
@@ -17535,6 +18121,7 @@
         var _a2;
         return ((_a2 = settings.ai) == null ? void 0 : _a2.mode) === "local";
       });
+      const aiCanShareCache = vue.computed(() => !aiLocal.value && !aiIsCustom.value);
       const aiGatewayHasCredential = vue.ref(((_a = settings.ai) == null ? void 0 : _a.mode) === "local" && !!getAiGatewayCredential());
       const aiActiveHasCredential = vue.computed(() => aiLocal.value ? aiGatewayHasCredential.value : aiHasCredential.value);
       const aiCanAnswer = vue.computed(() => aiLocal.value ? !!normalizeGatewayUrl(settings.ai.gatewayUrl || DEFAULT_GATEWAY_URL) && !!settings.ai.gatewayModelId : aiConfigReady.value);
@@ -17855,11 +18442,11 @@
         try {
           const summary = scope ? await active2.aiPass({
             cache: aiCachePolicy.value.localCache,
-            shareCache: aiLocal.value ? false : aiCachePolicy.value.shareCache,
+            shareCache: aiCanShareCache.value && aiCachePolicy.value.shareCache,
             scope: scope
           }) : await active2.aiAnswerOne(curInx.value, {
             cache: aiCachePolicy.value.localCache,
-            shareCache: aiLocal.value ? false : aiCachePolicy.value.shareCache,
+            shareCache: aiCanShareCache.value && aiCachePolicy.value.shareCache,
             ...images ? {
               images: images,
               budgetMs: Math.max(1, protocol.AI_SEARCH_BUDGET.unitMs - preparationMs)
@@ -18257,8 +18844,11 @@
         const a = document.createElement("a");
         a.href = url;
         a.download = filename;
+        a.hidden = true;
+        document.body.append(a);
         a.click();
-        URL.revokeObjectURL(url);
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1e3);
       };
       const exportDiagnostics = () => {
         var _a2;
@@ -18760,6 +19350,7 @@
         refreshRuleStoreVersions();
         void devAutoLogin().finally(() => {
           void detectQuestions();
+          void checkFeedbackReplies();
         });
         syncMediaTask();
         void loadAnnouncement();
@@ -18825,7 +19416,7 @@
             hasCredential: aiCanAnswer.value,
             loggedIn: aiLocal.value || !!getToken(),
             cache: aiCachePolicy.value.localCache,
-            shareCache: aiLocal.value ? false : aiCachePolicy.value.shareCache,
+            shareCache: aiCanShareCache.value && aiCachePolicy.value.shareCache,
             log: pushLog
           });
         } catch (error) {
@@ -19283,7 +19874,7 @@
           class: "launcher",
           onClick: activateLauncher,
           "aria-label": "\u5c55\u5f00\u7231\u95ee\u7b54"
-        }, [ _cache[53] || (_cache[53] = vue.createElementVNode("span", {
+        }, [ _cache[56] || (_cache[56] = vue.createElementVNode("span", {
           class: "seal s44"
         }, "\u95ee", -1)), detectedCount.value ? (vue.openBlock(), vue.createElementBlock("span", _hoisted_2, vue.toDisplayString(detectedCount.value), 1)) : vue.createCommentVNode("", true) ]) ], 36)) : (vue.openBlock(), 
         vue.createElementBlock("div", {
@@ -19292,7 +19883,7 @@
           ref: panelRef,
           class: "panel",
           style: vue.normalizeStyle(panelStyle.value)
-        }, [ (vue.openBlock(), vue.createElementBlock("svg", _hoisted_3, [ ..._cache[54] || (_cache[54] = [ vue.createStaticVNode('<symbol id="i-chevron" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></symbol><symbol id="i-minus" viewBox="0 0 24 24"><path d="M6 12h12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path></symbol><symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h13M13 7l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></symbol>', 3) ]) ])), vue.createElementVNode("div", {
+        }, [ (vue.openBlock(), vue.createElementBlock("svg", _hoisted_3, [ ..._cache[57] || (_cache[57] = [ vue.createStaticVNode('<symbol id="i-chevron" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></symbol><symbol id="i-minus" viewBox="0 0 24 24"><path d="M6 12h12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path></symbol><symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h13M13 7l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></symbol>', 3) ]) ])), vue.createElementVNode("div", {
           ref_key: "dragHandleRef",
           ref: dragHandleRef,
           class: "head",
@@ -19301,11 +19892,11 @@
           onPointerup: finishDrag,
           onPointercancel: finishDrag,
           onLostpointercapture: finishDrag
-        }, [ _cache[57] || (_cache[57] = vue.createElementVNode("span", {
+        }, [ _cache[60] || (_cache[60] = vue.createElementVNode("span", {
           class: "seal s22"
-        }, "\u95ee", -1)), _cache[58] || (_cache[58] = vue.createElementVNode("span", {
+        }, "\u95ee", -1)), _cache[61] || (_cache[61] = vue.createElementVNode("span", {
           class: "name"
-        }, "\u7231\u95ee\u7b54", -1)), _cache[59] || (_cache[59] = vue.createElementVNode("span", {
+        }, "\u7231\u95ee\u7b54", -1)), _cache[62] || (_cache[62] = vue.createElementVNode("span", {
           class: "spacer"
         }, null, -1)), headChip.value ? (vue.openBlock(), vue.createElementBlock("span", {
           key: 0,
@@ -19321,7 +19912,7 @@
         }, [ loggedIn.value ? (vue.openBlock(), vue.createElementBlock(vue.Fragment, {
           key: 0
         }, [ vue.createTextVNode(vue.toDisplayString(avatarInitial.value), 1) ], 64)) : (vue.openBlock(), 
-        vue.createElementBlock("svg", _hoisted_5, [ ..._cache[55] || (_cache[55] = [ vue.createElementVNode("circle", {
+        vue.createElementBlock("svg", _hoisted_5, [ ..._cache[58] || (_cache[58] = [ vue.createElementVNode("circle", {
           cx: "12",
           cy: "8",
           r: "3.4"
@@ -19332,7 +19923,7 @@
           class: "x",
           onClick: collapse,
           "aria-label": "\u6536\u8d77"
-        }, [ ..._cache[56] || (_cache[56] = [ vue.createElementVNode("svg", {
+        }, [ ..._cache[59] || (_cache[59] = [ vue.createElementVNode("svg", {
           class: "ic"
         }, [ vue.createElementVNode("use", {
           href: "#i-minus"
@@ -19346,7 +19937,7 @@
         vue.createElementBlock("div", {
           key: 0,
           class: vue.normalizeClass([ "anb", announcement.value.level ])
-        }, [ _cache[60] || (_cache[60] = vue.createElementVNode("span", {
+        }, [ _cache[63] || (_cache[63] = vue.createElementVNode("span", {
           class: "dot"
         }, null, -1)), vue.createElementVNode("span", {
           class: "t",
@@ -19357,11 +19948,17 @@
         }, "\u67e5\u770b"), vue.createElementVNode("button", {
           class: "btn ghost sm",
           onClick: dismissAnnouncement
-        }, "\u77e5\u9053\u4e86") ], 2)) : vue.createCommentVNode("", true), updateBanner.value.kind !== "none" ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_9, [ _cache[61] || (_cache[61] = vue.createElementVNode("span", {
+        }, "\u77e5\u9053\u4e86") ], 2)) : vue.createCommentVNode("", true), feedbackReplyBanner.value ? (vue.openBlock(), 
+        vue.createElementBlock("div", _hoisted_9, [ _cache[64] || (_cache[64] = vue.createElementVNode("span", {
           class: "dot"
-        }, null, -1)), updateBanner.value.kind === "actionable" ? (vue.openBlock(), vue.createElementBlock("span", _hoisted_10, "\u65b0\u7248\u672c " + vue.toDisplayString(updateBanner.value.version) + " \u53ef\u7528\uff08" + vue.toDisplayString(updateBanner.value.sourceNames.join("\u3001")) + "\uff09", 1)) : (vue.openBlock(), 
-        vue.createElementBlock("span", _hoisted_11, "\u65b0\u7248\u672c " + vue.toDisplayString(updateBanner.value.version) + " \u5df2\u53d1\u5e03 \xb7 \u5546\u5e97\u540c\u6b65\u4e2d", 1)), updateBanner.value.kind === "actionable" ? (vue.openBlock(), 
+        }, null, -1)), vue.createElementVNode("span", _hoisted_10, "\u5ba2\u670d\u56de\u590d\u4e86\u4f60\u7684\u53cd\u9988\uff08" + vue.toDisplayString(feedbackReplyState.value.unseen) + " \u6761\uff09", 1), vue.createElementVNode("button", {
+          class: "btn ghost sm",
+          onClick: openFeedbackReplies
+        }, "\u67e5\u770b") ])) : vue.createCommentVNode("", true), updateBanner.value.kind !== "none" && !feedbackReplyBanner.value ? (vue.openBlock(), 
+        vue.createElementBlock("div", _hoisted_11, [ _cache[65] || (_cache[65] = vue.createElementVNode("span", {
+          class: "dot"
+        }, null, -1)), updateBanner.value.kind === "actionable" ? (vue.openBlock(), vue.createElementBlock("span", _hoisted_12, "\u65b0\u7248\u672c " + vue.toDisplayString(updateBanner.value.version) + " \u53ef\u7528\uff08" + vue.toDisplayString(updateBanner.value.sourceNames.join("\u3001")) + "\uff09", 1)) : (vue.openBlock(), 
+        vue.createElementBlock("span", _hoisted_13, "\u65b0\u7248\u672c " + vue.toDisplayString(updateBanner.value.version) + " \u5df2\u53d1\u5e03 \xb7 \u5546\u5e97\u540c\u6b65\u4e2d", 1)), updateBanner.value.kind === "actionable" ? (vue.openBlock(), 
         vue.createElementBlock("button", {
           key: 2,
           class: "btn ghost sm",
@@ -19370,27 +19967,27 @@
           class: "btn ghost sm",
           onClick: dismissUpdate
         }, "\u5ffd\u7565") ])) : vue.createCommentVNode("", true), tab.value === "system" ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_12, [ (vue.openBlock(true), vue.createElementBlock(vue.Fragment, null, vue.renderList(visibleSystemSegs.value, s => (vue.openBlock(), 
+        vue.createElementBlock("div", _hoisted_14, [ (vue.openBlock(true), vue.createElementBlock(vue.Fragment, null, vue.renderList(visibleSystemSegs.value, s => (vue.openBlock(), 
         vue.createElementBlock("button", {
           key: s.k,
           class: vue.normalizeClass([ "seg", {
             active: systemSub.value === s.k
           } ]),
           onClick: $event => systemSub.value = s.k
-        }, vue.toDisplayString(s.l), 11, _hoisted_13))), 128)) ])) : vue.createCommentVNode("", true), vue.createElementVNode("div", {
+        }, vue.toDisplayString(s.l), 11, _hoisted_15))), 128)) ])) : vue.createCommentVNode("", true), vue.createElementVNode("div", {
           class: "body",
           style: vue.normalizeStyle(bodyStyle.value)
         }, [ tab.value === "home" ? (vue.openBlock(), vue.createElementBlock(vue.Fragment, {
           key: 0
-        }, [ announcement.value ? (vue.openBlock(), vue.createElementBlock("div", _hoisted_14, [ vue.createElementVNode("div", _hoisted_15, [ _cache[62] || (_cache[62] = vue.createElementVNode("span", {
+        }, [ announcement.value ? (vue.openBlock(), vue.createElementBlock("div", _hoisted_16, [ vue.createElementVNode("div", _hoisted_17, [ _cache[66] || (_cache[66] = vue.createElementVNode("span", {
           class: "locator"
-        }, "\u516c\u544a", -1)), vue.createElementVNode("span", _hoisted_16, vue.toDisplayString(announcementTime.value), 1) ]), vue.createElementVNode("div", _hoisted_17, vue.toDisplayString(announcement.value.title), 1), vue.createElementVNode("div", {
+        }, "\u516c\u544a", -1)), vue.createElementVNode("span", _hoisted_18, vue.toDisplayString(announcementTime.value), 1) ]), vue.createElementVNode("div", _hoisted_19, vue.toDisplayString(announcement.value.title), 1), vue.createElementVNode("div", {
           class: "an-body",
-          innerHTML: announcement.value.html
-        }, null, 8, _hoisted_18) ])) : vue.createCommentVNode("", true), hasFeature("course-automation") ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_19, [ vue.createElementVNode("div", _hoisted_20, [ _cache[63] || (_cache[63] = vue.createElementVNode("span", {
+          innerHTML: announcementHtml.value
+        }, null, 8, _hoisted_20) ])) : vue.createCommentVNode("", true), hasFeature("course-automation") ? (vue.openBlock(), 
+        vue.createElementBlock("div", _hoisted_21, [ vue.createElementVNode("div", _hoisted_22, [ _cache[67] || (_cache[67] = vue.createElementVNode("span", {
           class: "locator"
-        }, "\u8bfe\u7a0b\u5b66\u4e60", -1)), vue.createElementVNode("div", _hoisted_21, [ vue.createElementVNode("button", {
+        }, "\u8bfe\u7a0b\u5b66\u4e60", -1)), vue.createElementVNode("div", _hoisted_23, [ vue.createElementVNode("button", {
           class: "btn ghost sm",
           onClick: openCourseSettings,
           "aria-label": "\u8bfe\u7a0b\u5b66\u4e60\u8bbe\u7f6e"
@@ -19401,9 +19998,9 @@
         }, vue.toDisplayString(settings.courseAuto ? "\u6682\u505c" : "\u7ee7\u7eed"), 1)) : vue.createCommentVNode("", true) ]) ]), vue.unref(legacyCourseUrl) ? (vue.openBlock(), 
         vue.createElementBlock(vue.Fragment, {
           key: 0
-        }, [ _cache[64] || (_cache[64] = vue.createElementVNode("div", {
+        }, [ _cache[68] || (_cache[68] = vue.createElementVNode("div", {
           class: "gate-h course-status"
-        }, "\u65e7\u7248\u8bfe\u7a0b\u9875\u9762 \xb7 \u8bfe\u7a0b\u5b66\u4e60\u53ea\u652f\u6301\u65b0\u7248", -1)), _cache[65] || (_cache[65] = vue.createElementVNode("div", {
+        }, "\u65e7\u7248\u8bfe\u7a0b\u9875\u9762 \xb7 \u8bfe\u7a0b\u5b66\u4e60\u53ea\u652f\u6301\u65b0\u7248", -1)), _cache[69] || (_cache[69] = vue.createElementVNode("div", {
           class: "cap-mute"
         }, "\u8d85\u661f\u540c\u4e00\u7ae0\u8282\u6709\u65b0\u65e7\u4e24\u79cd\u9875\u9762\uff0c\u5207\u6362\u540e\u8d26\u53f7\u4e0e\u8fdb\u5ea6\u4e0d\u53d8\u3002", -1)), vue.createElementVNode("button", {
           class: "btn ghost sm",
@@ -19411,9 +20008,9 @@
         }, "\u5207\u6362\u65b0\u7248") ], 64)) : !onCourseStudyPage.value ? (vue.openBlock(), 
         vue.createElementBlock(vue.Fragment, {
           key: 1
-        }, [ _cache[66] || (_cache[66] = vue.createElementVNode("div", {
+        }, [ _cache[70] || (_cache[70] = vue.createElementVNode("div", {
           class: "gate-h course-status"
-        }, "\u8bfe\u7a0b\u5b66\u4e60\u53ea\u5728\u8bfe\u7a0b\u7ae0\u8282\u9875\u8fd0\u884c", -1)), _cache[67] || (_cache[67] = vue.createElementVNode("div", {
+        }, "\u8bfe\u7a0b\u5b66\u4e60\u53ea\u5728\u8bfe\u7a0b\u7ae0\u8282\u9875\u8fd0\u884c", -1)), _cache[71] || (_cache[71] = vue.createElementVNode("div", {
           class: "cap-mute"
         }, "\u6253\u5f00\u67d0\u95e8\u8bfe\u7684\u7ae0\u8282\u5b66\u4e60\u9875\u540e\uff0c\u8fd9\u91cc\u4f1a\u663e\u793a\u8fdb\u5ea6\u4e0e\u72b6\u6001\u3002", -1)) ], 64)) : (vue.openBlock(), 
         vue.createElementBlock(vue.Fragment, {
@@ -19426,49 +20023,49 @@
             "white-space": "nowrap"
           },
           title: courseStatusText.value
-        }, vue.toDisplayString(courseStatusText.value), 9, _hoisted_22), coursePositionText.value ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_23, [ vue.createElementVNode("span", _hoisted_24, vue.toDisplayString(coursePositionText.value), 1), normalPlaybackOnly.value ? (vue.openBlock(), 
-        vue.createElementBlock("span", _hoisted_25, "1\xd7")) : (vue.openBlock(), vue.createElementBlock("button", {
+        }, vue.toDisplayString(courseStatusText.value), 9, _hoisted_24), coursePositionText.value ? (vue.openBlock(), 
+        vue.createElementBlock("div", _hoisted_25, [ vue.createElementVNode("span", _hoisted_26, vue.toDisplayString(coursePositionText.value), 1), normalPlaybackOnly.value ? (vue.openBlock(), 
+        vue.createElementBlock("span", _hoisted_27, "1\xd7")) : (vue.openBlock(), vue.createElementBlock("button", {
           key: 1,
           class: "btn ghost sm",
           onClick: cyclePlaybackRate
         }, vue.toDisplayString(settings.coursePlaybackRate) + "\xd7", 1)) ])) : vue.createCommentVNode("", true), courseCountText.value ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_26, vue.toDisplayString(courseCountText.value), 1)) : vue.createCommentVNode("", true), courseSkipped.value.length ? (vue.openBlock(), 
-        vue.createElementBlock("details", _hoisted_27, [ vue.createElementVNode("summary", _hoisted_28, "\u8df3\u8fc7 " + vue.toDisplayString(courseSkipped.value.length) + " \u9879", 1), (vue.openBlock(true), 
+        vue.createElementBlock("div", _hoisted_28, vue.toDisplayString(courseCountText.value), 1)) : vue.createCommentVNode("", true), courseSkipped.value.length ? (vue.openBlock(), 
+        vue.createElementBlock("details", _hoisted_29, [ vue.createElementVNode("summary", _hoisted_30, "\u8df3\u8fc7 " + vue.toDisplayString(courseSkipped.value.length) + " \u9879", 1), (vue.openBlock(true), 
         vue.createElementBlock(vue.Fragment, null, vue.renderList(courseSkipped.value, (item, i) => (vue.openBlock(), 
         vue.createElementBlock("div", {
           key: i,
           class: "cap-mute"
-        }, vue.toDisplayString(item.name) + " \xb7 " + vue.toDisplayString(skipReasonLabel(item.reason)), 1))), 128)) ])) : vue.createCommentVNode("", true), _cache[68] || (_cache[68] = vue.createElementVNode("div", {
+        }, vue.toDisplayString(item.name) + " \xb7 " + vue.toDisplayString(skipReasonLabel(item.reason)), 1))), 128)) ])) : vue.createCommentVNode("", true), _cache[72] || (_cache[72] = vue.createElementVNode("div", {
           class: "cap-mute"
         }, "\u6682\u505c\u4f1a\u540c\u65f6\u505c\u4e0b\u6b63\u5728\u64ad\u653e\u7684\u89c6\u9891\u3002", -1)) ], 64)) ])) : vue.createCommentVNode("", true), !detectedCount.value && !harvestedCount.value && !settings.courseAuto ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_29, [ _cache[69] || (_cache[69] = vue.createElementVNode("div", {
+        vue.createElementBlock("div", _hoisted_31, [ _cache[73] || (_cache[73] = vue.createElementVNode("div", {
           class: "standby-title"
-        }, "\u9759\u5019\u4e00\u95ee", -1)), vue.createElementVNode("div", _hoisted_30, vue.toDisplayString(standbyHint.value), 1) ])) : (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_31, [ vue.createElementVNode("div", _hoisted_32, [ _cache[70] || (_cache[70] = vue.createElementVNode("span", {
+        }, "\u9759\u5019\u4e00\u95ee", -1)), vue.createElementVNode("div", _hoisted_32, vue.toDisplayString(standbyHint.value), 1) ])) : (vue.openBlock(), 
+        vue.createElementBlock("div", _hoisted_33, [ vue.createElementVNode("div", _hoisted_34, [ _cache[74] || (_cache[74] = vue.createElementVNode("span", {
           class: "locator"
-        }, "\u9875\u9762\u72b6\u6001", -1)), vue.createElementVNode("span", _hoisted_33, vue.toDisplayString(platformLabel.value), 1) ]), vue.createElementVNode("div", _hoisted_34, vue.toDisplayString(pageStatus.value), 1), vue.createElementVNode("div", _hoisted_35, vue.toDisplayString(homeHint.value), 1) ])), vue.createElementVNode("div", _hoisted_36, [ vue.createElementVNode("button", {
+        }, "\u9875\u9762\u72b6\u6001", -1)), vue.createElementVNode("span", _hoisted_35, vue.toDisplayString(platformLabel.value), 1) ]), vue.createElementVNode("div", _hoisted_36, vue.toDisplayString(pageStatus.value), 1), vue.createElementVNode("div", _hoisted_37, vue.toDisplayString(homeHint.value), 1) ])), vue.createElementVNode("div", _hoisted_38, [ vue.createElementVNode("button", {
           class: "btn ghost sm",
           onClick: openLogs
         }, "\u8fd0\u884c\u65e5\u5fd7"), detectedCount.value ? (vue.openBlock(), vue.createElementBlock("button", {
           key: 0,
           class: "btn ghost sm",
           onClick: exportPage
-        }, "\u5bfc\u51fa\u672c\u9875\u9898\u76ee")) : vue.createCommentVNode("", true) ]), vue.createElementVNode("div", _hoisted_37, [ _cache[71] || (_cache[71] = vue.createElementVNode("div", {
+        }, "\u5bfc\u51fa\u672c\u9875\u9898\u76ee")) : vue.createCommentVNode("", true) ]), vue.createElementVNode("div", _hoisted_39, [ _cache[75] || (_cache[75] = vue.createElementVNode("div", {
           class: "sep"
-        }, null, -1)), vue.createElementVNode("div", _hoisted_38, [ vue.createElementVNode("span", _hoisted_39, vue.toDisplayString(!loggedIn.value ? "\u672a\u767b\u5f55" : authStale.value ? `${accountName.value || "\u8d26\u53f7"} \xb7 \u9700\u91cd\u65b0\u9a8c\u8bc1` : accountName.value || "\u5df2\u767b\u5f55"), 1), vue.createElementVNode("div", _hoisted_40, [ loggedIn.value && balance.value != null ? (vue.openBlock(), 
-        vue.createElementBlock("span", _hoisted_41, "\u4f59\u989d " + vue.toDisplayString(balance.value) + " \u5206", 1)) : vue.createCommentVNode("", true), vue.createElementVNode("button", {
+        }, null, -1)), vue.createElementVNode("div", _hoisted_40, [ vue.createElementVNode("span", _hoisted_41, vue.toDisplayString(!loggedIn.value ? "\u672a\u767b\u5f55" : authStale.value ? `${accountName.value || "\u8d26\u53f7"} \xb7 \u9700\u91cd\u65b0\u9a8c\u8bc1` : accountName.value || "\u5df2\u767b\u5f55"), 1), vue.createElementVNode("div", _hoisted_42, [ loggedIn.value && balance.value != null ? (vue.openBlock(), 
+        vue.createElementBlock("span", _hoisted_43, "\u4f59\u989d " + vue.toDisplayString(balance.value) + " \u5206", 1)) : vue.createCommentVNode("", true), vue.createElementVNode("button", {
           class: "btn ghost sm",
           onClick: _cache[1] || (_cache[1] = $event => accountOpen.value = true)
-        }, vue.toDisplayString(loggedIn.value ? "\u8d26\u6237" : "\u767b\u5f55"), 1) ]) ]), vue.createElementVNode("div", _hoisted_42, vue.toDisplayString(loggedIn.value ? "\u4ed8\u8d39\u9898\u5e93\u627e\u5230\u53ef\u7528\u7b54\u6848\u540e\u6263\u5206\uff1b\u514d\u8d39\u7b54\u6848\u4e0d\u6263\u5206\uff0c\u547d\u4e2d\u672c\u673a\u6536\u5f55\u4e5f\u4e0d\u6263\u5206\u3002" : "\u672a\u767b\u5f55\u65f6\u4ec5\u67e5\u8be2\u514d\u8d39\u9898\u5e93\u3002"), 1) ]) ], 64)) : tab.value === "ask" ? (vue.openBlock(), 
+        }, vue.toDisplayString(loggedIn.value ? "\u8d26\u6237" : "\u767b\u5f55"), 1) ]) ]), vue.createElementVNode("div", _hoisted_44, vue.toDisplayString(loggedIn.value ? "\u4ed8\u8d39\u9898\u5e93\u627e\u5230\u53ef\u7528\u7b54\u6848\u540e\u6263\u5206\uff1b\u514d\u8d39\u7b54\u6848\u4e0d\u6263\u5206\uff0c\u547d\u4e2d\u672c\u673a\u6536\u5f55\u4e5f\u4e0d\u6263\u5206\u3002" : "\u672a\u767b\u5f55\u65f6\u4ec5\u67e5\u8be2\u514d\u8d39\u9898\u5e93\u3002"), 1) ]) ], 64)) : tab.value === "ask" ? (vue.openBlock(), 
         vue.createElementBlock(vue.Fragment, {
           key: 1
-        }, [ note2.value ? (vue.openBlock(), vue.createElementBlock("div", _hoisted_43, [ vue.createElementVNode("span", _hoisted_44, vue.toDisplayString(note2.value), 1), noteAction.value === "account" ? (vue.openBlock(), 
+        }, [ note2.value ? (vue.openBlock(), vue.createElementBlock("div", _hoisted_45, [ vue.createElementVNode("span", _hoisted_46, vue.toDisplayString(note2.value), 1), noteAction.value === "account" ? (vue.openBlock(), 
         vue.createElementBlock("button", {
           key: 0,
           class: "btn ghost sm sub",
           onClick: _cache[2] || (_cache[2] = $event => accountOpen.value = true)
-        }, [ ..._cache[72] || (_cache[72] = [ vue.createTextVNode("\u53bb\u8d26\u6237 ", -1), vue.createElementVNode("svg", {
+        }, [ ..._cache[76] || (_cache[76] = [ vue.createTextVNode("\u53bb\u8d26\u6237 ", -1), vue.createElementVNode("svg", {
           class: "ic sm"
         }, [ vue.createElementVNode("use", {
           href: "#i-arrow"
@@ -19476,60 +20073,60 @@
           key: 1,
           class: "btn ghost sm sub",
           onClick: _cache[3] || (_cache[3] = $event => accountOpen.value = true)
-        }, [ ..._cache[73] || (_cache[73] = [ vue.createTextVNode("\u53bb\u767b\u5f55 ", -1), vue.createElementVNode("svg", {
+        }, [ ..._cache[77] || (_cache[77] = [ vue.createTextVNode("\u53bb\u767b\u5f55 ", -1), vue.createElementVNode("svg", {
           class: "ic sm"
         }, [ vue.createElementVNode("use", {
           href: "#i-arrow"
         }) ], -1) ]) ])) : vue.createCommentVNode("", true) ])) : vue.createCommentVNode("", true), runDone.value ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_45, [ _cache[89] || (_cache[89] = vue.createElementVNode("div", {
+        vue.createElementBlock("div", _hoisted_47, [ _cache[93] || (_cache[93] = vue.createElementVNode("div", {
           class: "ctitle"
-        }, "\u672c\u8f6e\u5b8c\u6210", -1)), vue.createElementVNode("div", _hoisted_46, [ _cache[74] || (_cache[74] = vue.createElementVNode("span", {
+        }, "\u672c\u8f6e\u5b8c\u6210", -1)), vue.createElementVNode("div", _hoisted_48, [ _cache[78] || (_cache[78] = vue.createElementVNode("span", {
           class: "k"
         }, "\u5df2\u56de\u586b", -1)), vue.createElementVNode("b", null, vue.toDisplayString(runSummary.value.filled) + " \u9898", 1), runSummary.value.filled > 0 ? (vue.openBlock(), 
-        vue.createElementBlock("span", _hoisted_47, vue.toDisplayString(((_a2 = ruleDiag.value) == null ? void 0 : _a2.commit.last) === "committed" ? "\u5df2\u6536\u5230\u6682\u5b58\u56de\u6267" : "\u6682\u5b58\u5f85\u6838\u5bf9"), 1)) : vue.createCommentVNode("", true) ]), vue.createElementVNode("div", _hoisted_48, [ _cache[75] || (_cache[75] = vue.createElementVNode("span", {
+        vue.createElementBlock("span", _hoisted_49, vue.toDisplayString(((_a2 = ruleDiag.value) == null ? void 0 : _a2.commit.last) === "committed" ? "\u5df2\u6536\u5230\u6682\u5b58\u56de\u6267" : "\u6682\u5b58\u5f85\u6838\u5bf9"), 1)) : vue.createCommentVNode("", true) ]), vue.createElementVNode("div", _hoisted_50, [ _cache[79] || (_cache[79] = vue.createElementVNode("span", {
           class: "k"
-        }, "\u8ba1\u8d39", -1)), vue.createElementVNode("b", null, vue.toDisplayString(runSummary.value.charged) + " \u5206", 1), _cache[76] || (_cache[76] = vue.createElementVNode("span", {
+        }, "\u8ba1\u8d39", -1)), vue.createElementVNode("b", null, vue.toDisplayString(runSummary.value.charged) + " \u5206", 1), _cache[80] || (_cache[80] = vue.createElementVNode("span", {
           class: "cap-mute"
-        }, "\u547d\u4e2d\u5373\u8ba1\u8d39", -1)) ]), vue.createElementVNode("div", _hoisted_49, [ _cache[77] || (_cache[77] = vue.createElementVNode("span", {
+        }, "\u547d\u4e2d\u5373\u8ba1\u8d39", -1)) ]), vue.createElementVNode("div", _hoisted_51, [ _cache[81] || (_cache[81] = vue.createElementVNode("span", {
           class: "k"
-        }, "\u672a\u547d\u4e2d", -1)), vue.createElementVNode("b", null, vue.toDisplayString(runSummary.value.missed) + " \u9898", 1), _cache[78] || (_cache[78] = vue.createElementVNode("span", {
+        }, "\u672a\u547d\u4e2d", -1)), vue.createElementVNode("b", null, vue.toDisplayString(runSummary.value.missed) + " \u9898", 1), _cache[82] || (_cache[82] = vue.createElementVNode("span", {
           class: "cap-mute"
-        }, "\u672a\u6263\u5206", -1)) ]), runSummary.value.failed ? (vue.openBlock(), vue.createElementBlock("div", _hoisted_50, [ _cache[79] || (_cache[79] = vue.createElementVNode("span", {
+        }, "\u672a\u6263\u5206", -1)) ]), runSummary.value.failed ? (vue.openBlock(), vue.createElementBlock("div", _hoisted_52, [ _cache[83] || (_cache[83] = vue.createElementVNode("span", {
           class: "k"
-        }, "\u67e5\u8be2\u5931\u8d25", -1)), vue.createElementVNode("b", null, vue.toDisplayString(runSummary.value.failed) + " \u9898", 1), _cache[80] || (_cache[80] = vue.createElementVNode("span", {
+        }, "\u67e5\u8be2\u5931\u8d25", -1)), vue.createElementVNode("b", null, vue.toDisplayString(runSummary.value.failed) + " \u9898", 1), _cache[84] || (_cache[84] = vue.createElementVNode("span", {
           class: "cap-mute"
         }, "\u53ef\u91cd\u8bd5 \xb7 \u672a\u6263\u5206", -1)) ])) : vue.createCommentVNode("", true), runSummary.value.unqueried ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_51, [ _cache[81] || (_cache[81] = vue.createElementVNode("span", {
-          class: "k"
-        }, "\u672a\u67e5\u8be2", -1)), vue.createElementVNode("b", null, vue.toDisplayString(runSummary.value.unqueried) + " \u9898", 1), _cache[82] || (_cache[82] = vue.createElementVNode("span", {
-          class: "cap-mute"
-        }, "\u672a\u53d1\u8d77\u4ed8\u8d39\u67e5\u8be2 \xb7 \u672a\u6263\u5206", -1)) ])) : vue.createCommentVNode("", true), runSummary.value.chargedUnfilled ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_52, [ _cache[83] || (_cache[83] = vue.createElementVNode("span", {
-          class: "k"
-        }, "\u5df2\u6263\u672a\u586b", -1)), vue.createElementVNode("b", null, vue.toDisplayString(runSummary.value.chargedUnfilled) + " \u9898", 1), _cache[84] || (_cache[84] = vue.createElementVNode("span", {
-          class: "cap-mute"
-        }, "\u672a\u80fd\u5b89\u5168\u5199\u5165\u9875\u9762 \xb7 \u5df2\u6263\u5206\uff0c\u9700\u624b\u52a8\u6838\u5bf9", -1)) ])) : vue.createCommentVNode("", true), runSummary.value.hitUnfilled ? (vue.openBlock(), 
         vue.createElementBlock("div", _hoisted_53, [ _cache[85] || (_cache[85] = vue.createElementVNode("span", {
           class: "k"
-        }, "\u6709\u7b54\u6848\u672a\u5199\u5165", -1)), vue.createElementVNode("b", null, vue.toDisplayString(runSummary.value.hitUnfilled) + " \u9898", 1), _cache[86] || (_cache[86] = vue.createElementVNode("span", {
+        }, "\u672a\u67e5\u8be2", -1)), vue.createElementVNode("b", null, vue.toDisplayString(runSummary.value.unqueried) + " \u9898", 1), _cache[86] || (_cache[86] = vue.createElementVNode("span", {
           class: "cap-mute"
-        }, "\u672a\u80fd\u5b89\u5168\u5199\u5165\u9875\u9762 \xb7 \u672a\u6263\u5206\uff0c\u53ef\u5c55\u5f00\u6838\u5bf9", -1)) ])) : vue.createCommentVNode("", true), runSummary.value.skipped ? (vue.openBlock(), 
+        }, "\u672a\u53d1\u8d77\u4ed8\u8d39\u67e5\u8be2 \xb7 \u672a\u6263\u5206", -1)) ])) : vue.createCommentVNode("", true), runSummary.value.chargedUnfilled ? (vue.openBlock(), 
         vue.createElementBlock("div", _hoisted_54, [ _cache[87] || (_cache[87] = vue.createElementVNode("span", {
           class: "k"
-        }, "\u672a\u5904\u7406", -1)), vue.createElementVNode("b", null, vue.toDisplayString(runSummary.value.skipped) + " \u9898", 1), _cache[88] || (_cache[88] = vue.createElementVNode("span", {
+        }, "\u5df2\u6263\u672a\u586b", -1)), vue.createElementVNode("b", null, vue.toDisplayString(runSummary.value.chargedUnfilled) + " \u9898", 1), _cache[88] || (_cache[88] = vue.createElementVNode("span", {
           class: "cap-mute"
-        }, "\u89e3\u6790\u5931\u8d25\u6216\u9898\u578b\u4e0d\u652f\u6301 \xb7 \u672a\u67e5\u8be2\u3001\u672a\u6263\u5206", -1)) ])) : vue.createCommentVNode("", true), vue.createElementVNode("div", _hoisted_55, vue.toDisplayString(submitNote.value), 1), _cache[90] || (_cache[90] = vue.createElementVNode("span", {
+        }, "\u672a\u80fd\u5b89\u5168\u5199\u5165\u9875\u9762 \xb7 \u5df2\u6263\u5206\uff0c\u9700\u624b\u52a8\u6838\u5bf9", -1)) ])) : vue.createCommentVNode("", true), runSummary.value.hitUnfilled ? (vue.openBlock(), 
+        vue.createElementBlock("div", _hoisted_55, [ _cache[89] || (_cache[89] = vue.createElementVNode("span", {
+          class: "k"
+        }, "\u6709\u7b54\u6848\u672a\u5199\u5165", -1)), vue.createElementVNode("b", null, vue.toDisplayString(runSummary.value.hitUnfilled) + " \u9898", 1), _cache[90] || (_cache[90] = vue.createElementVNode("span", {
+          class: "cap-mute"
+        }, "\u672a\u80fd\u5b89\u5168\u5199\u5165\u9875\u9762 \xb7 \u672a\u6263\u5206\uff0c\u53ef\u5c55\u5f00\u6838\u5bf9", -1)) ])) : vue.createCommentVNode("", true), runSummary.value.skipped ? (vue.openBlock(), 
+        vue.createElementBlock("div", _hoisted_56, [ _cache[91] || (_cache[91] = vue.createElementVNode("span", {
+          class: "k"
+        }, "\u672a\u5904\u7406", -1)), vue.createElementVNode("b", null, vue.toDisplayString(runSummary.value.skipped) + " \u9898", 1), _cache[92] || (_cache[92] = vue.createElementVNode("span", {
+          class: "cap-mute"
+        }, "\u89e3\u6790\u5931\u8d25\u6216\u9898\u578b\u4e0d\u652f\u6301 \xb7 \u672a\u67e5\u8be2\u3001\u672a\u6263\u5206", -1)) ])) : vue.createCommentVNode("", true), vue.createElementVNode("div", _hoisted_57, vue.toDisplayString(submitNote.value), 1), _cache[94] || (_cache[94] = vue.createElementVNode("span", {
           class: "done-seal",
           "aria-hidden": "true"
-        }, "\u7b54", -1)) ])) : vue.createCommentVNode("", true), vue.createElementVNode("div", _hoisted_56, [ !list.value.length ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_57, vue.toDisplayString(tip.value === "\u7a7a\u95f2" ? "\u5f53\u524d\u9875\u672a\u8bc6\u522b\u5230\u9898\u76ee \xb7 \u6253\u5f00\u4f5c\u4e1a\u9875\u540e\u81ea\u52a8\u5207\u5165" : tip.value), 1)) : vue.createCommentVNode("", true), _cache[92] || (_cache[92] = vue.createElementVNode("div", {
+        }, "\u7b54", -1)) ])) : vue.createCommentVNode("", true), vue.createElementVNode("div", _hoisted_58, [ !list.value.length ? (vue.openBlock(), 
+        vue.createElementBlock("div", _hoisted_59, vue.toDisplayString(tip.value === "\u7a7a\u95f2" ? "\u5f53\u524d\u9875\u672a\u8bc6\u522b\u5230\u9898\u76ee \xb7 \u6253\u5f00\u4f5c\u4e1a\u9875\u540e\u81ea\u52a8\u5207\u5165" : tip.value), 1)) : vue.createCommentVNode("", true), _cache[96] || (_cache[96] = vue.createElementVNode("div", {
           class: "cap-mute"
         }, "\u4ed8\u8d39\u9898\u5e93\u627e\u5230\u53ef\u7528\u7b54\u6848\u540e\u6263\u5206\uff1b\u514d\u8d39\u7b54\u6848\u4e0d\u6263\u5206\uff1b\u65e0\u6cd5\u5b89\u5168\u5339\u914d\u65f6\u4e0d\u4f1a\u56de\u586b\u3002", -1)), stats.value.charged ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_58, [ _cache[91] || (_cache[91] = vue.createElementVNode("span", {
+        vue.createElementBlock("div", _hoisted_60, [ _cache[95] || (_cache[95] = vue.createElementVNode("span", {
           class: "spacer"
-        }, null, -1)), vue.createElementVNode("span", _hoisted_59, "\u4ed8\u8d39\u9898\u5e93\u547d\u4e2d " + vue.toDisplayString(stats.value.charged) + " \u9898", 1) ])) : vue.createCommentVNode("", true), stats.value.charged ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_60, "\u91cd\u590d\u7b54\u9898\u4f1a\u590d\u7528\u5df2\u6263\u5206\u7ed3\u679c\uff0c\u4e0d\u4f1a\u91cd\u590d\u6263\u5206\u3002")) : vue.createCommentVNode("", true) ]), list.value.length && aiUsageMode.value !== "off" ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_61, [ vue.createElementVNode("div", _hoisted_62, [ _cache[93] || (_cache[93] = vue.createElementVNode("span", {
+        }, null, -1)), vue.createElementVNode("span", _hoisted_61, "\u4ed8\u8d39\u9898\u5e93\u547d\u4e2d " + vue.toDisplayString(stats.value.charged) + " \u9898", 1) ])) : vue.createCommentVNode("", true), stats.value.charged ? (vue.openBlock(), 
+        vue.createElementBlock("div", _hoisted_62, "\u91cd\u590d\u7b54\u9898\u4f1a\u590d\u7528\u5df2\u6263\u5206\u7ed3\u679c\uff0c\u4e0d\u4f1a\u91cd\u590d\u6263\u5206\u3002")) : vue.createCommentVNode("", true) ]), list.value.length && aiUsageMode.value !== "off" ? (vue.openBlock(), 
+        vue.createElementBlock("div", _hoisted_63, [ vue.createElementVNode("div", _hoisted_64, [ _cache[97] || (_cache[97] = vue.createElementVNode("span", {
           class: "lbl"
         }, "AI \u7b54\u9898", -1)), !aiCanAnswer.value ? (vue.openBlock(), vue.createElementBlock("button", {
           key: 0,
@@ -19539,28 +20136,28 @@
             systemSub.value = "ai";
           })
         }, "\u914d\u7f6e AI")) : vue.createCommentVNode("", true) ]), aiCanAnswer.value ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_63, [ vue.createElementVNode("button", {
+        vue.createElementBlock("div", _hoisted_65, [ vue.createElementVNode("button", {
           class: "btn ghost sm",
           disabled: busy.value || !aiUnansweredCount.value,
           onClick: _cache[5] || (_cache[5] = $event => previewAi("unanswered"))
-        }, "\u8865\u7b54\u672a\u7b54\u9898 " + vue.toDisplayString(aiUnansweredCount.value), 9, _hoisted_64), vue.createElementVNode("button", {
+        }, "\u8865\u7b54\u672a\u7b54\u9898 " + vue.toDisplayString(aiUnansweredCount.value), 9, _hoisted_66), vue.createElementVNode("button", {
           class: "btn ghost sm",
           disabled: busy.value || !aiRetryCount.value,
           onClick: _cache[6] || (_cache[6] = $event => previewAi("retry"))
-        }, "\u91cd\u8bd5\u5931\u8d25\u9898 " + vue.toDisplayString(aiRetryCount.value), 9, _hoisted_65) ])) : vue.createCommentVNode("", true), vue.createElementVNode("div", _hoisted_66, vue.toDisplayString(aiLocal.value ? "\u672c\u673a\u7f51\u5173" : "\u4e91\u7aef\u670d\u52a1\u5546") + " \xb7 " + vue.toDisplayString(aiSelectedModelId.value || "\u672a\u9009\u62e9\u6a21\u578b") + " \xb7 " + vue.toDisplayString(settings.ai.webSearch === "native" ? "\u5141\u8bb8\u8054\u7f51" : "\u8054\u7f51\u5173\u95ed"), 1), aiImageNote.value ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_67, vue.toDisplayString(aiImageNote.value), 1)) : vue.createCommentVNode("", true), aiImagePreparing.value ? (vue.openBlock(), 
+        }, "\u91cd\u8bd5\u5931\u8d25\u9898 " + vue.toDisplayString(aiRetryCount.value), 9, _hoisted_67) ])) : vue.createCommentVNode("", true), vue.createElementVNode("div", _hoisted_68, vue.toDisplayString(aiLocal.value ? "\u672c\u673a\u7f51\u5173" : "\u4e91\u7aef\u670d\u52a1\u5546") + " \xb7 " + vue.toDisplayString(aiSelectedModelId.value || "\u672a\u9009\u62e9\u6a21\u578b") + " \xb7 " + vue.toDisplayString(settings.ai.webSearch === "native" ? "\u5141\u8bb8\u8054\u7f51" : "\u8054\u7f51\u5173\u95ed"), 1), aiImageNote.value ? (vue.openBlock(), 
+        vue.createElementBlock("div", _hoisted_69, vue.toDisplayString(aiImageNote.value), 1)) : vue.createCommentVNode("", true), aiImagePreparing.value ? (vue.openBlock(), 
         vue.createElementBlock("button", {
           key: 2,
           class: "btn ghost sm",
           onClick: cancelImagePreview
         }, "\u505c\u6b62\u8bfb\u53d6\u56fe\u7247")) : vue.createCommentVNode("", true), aiImagePreview.value ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_68, [ vue.createElementVNode("div", null, "\u5355\u9898\u56fe\u7247\u8865\u7b54\u9884\u89c8 \xb7 " + vue.toDisplayString(aiImagePreview.value.images.length) + " \u5f20\u56fe\u7247", 1), _cache[94] || (_cache[94] = vue.createElementVNode("div", {
+        vue.createElementBlock("div", _hoisted_70, [ vue.createElementVNode("div", null, "\u5355\u9898\u56fe\u7247\u8865\u7b54\u9884\u89c8 \xb7 " + vue.toDisplayString(aiImagePreview.value.images.length) + " \u5f20\u56fe\u7247", 1), _cache[98] || (_cache[98] = vue.createElementVNode("div", {
           class: "cap-mute"
         }, "\u9898\u5e72\u4e0e\u9009\u9879\u6309\u4e0b\u65b9\u9898\u5361\u53d1\u9001\uff0c\u56fe\u7247\u987a\u5e8f\u5982\u4e0b\u3002\u5c06\u8c03\u7528\u5f53\u524d\u6a21\u578b\uff0c\u53ef\u80fd\u4ea7\u751f\u8d39\u7528\uff1b\u4ec5\u56de\u586b\u548c\u6682\u5b58\u3002", -1)), (vue.openBlock(true), 
         vue.createElementBlock(vue.Fragment, null, vue.renderList(aiImagePreview.value.images, image => (vue.openBlock(), 
         vue.createElementBlock("div", {
           key: image.ref
-        }, [ vue.createElementVNode("div", _hoisted_69, vue.toDisplayString(imagePreviewLabel(image.ref)), 1), vue.createElementVNode("img", {
+        }, [ vue.createElementVNode("div", _hoisted_71, vue.toDisplayString(imagePreviewLabel(image.ref)), 1), vue.createElementVNode("img", {
           src: `data:image/png;base64,${image.data}`,
           alt: imagePreviewLabel(image.ref),
           style: {
@@ -19568,28 +20165,28 @@
             "max-height": "180px",
             "object-fit": "contain"
           }
-        }, null, 8, _hoisted_70) ]))), 128)), vue.createElementVNode("div", _hoisted_71, [ vue.createElementVNode("button", {
+        }, null, 8, _hoisted_72) ]))), 128)), vue.createElementVNode("div", _hoisted_73, [ vue.createElementVNode("button", {
           class: "btn",
           disabled: busy.value,
           onClick: confirmImageAnswer
-        }, "\u786e\u8ba4\u53d1\u9001\u672c\u9898\u56fe\u7247", 8, _hoisted_72), vue.createElementVNode("button", {
+        }, "\u786e\u8ba4\u53d1\u9001\u672c\u9898\u56fe\u7247", 8, _hoisted_74), vue.createElementVNode("button", {
           class: "btn ghost",
           onClick: cancelImagePreview
         }, "\u53d6\u6d88\u56fe\u7247\u9884\u89c8") ]) ])) : vue.createCommentVNode("", true), aiPreview.value ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_73, [ vue.createElementVNode("div", null, vue.toDisplayString(aiPreviewLabel.value) + " \xb7 " + vue.toDisplayString(aiPreview.value.count) + " \u9898", 1), aiPreview.value.images ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_74, "\u542b " + vue.toDisplayString(aiPreview.value.images) + " \u9053\u56fe\u7247\u9898\u3002" + vue.toDisplayString(settings.ai.imageAuto && aiImageCheckedAt.value ? "\u9010\u9898\u8bfb\u53d6\u5b8c\u6574\u56fe\u7247\u540e\u8c03\u7528\u6a21\u578b\u3002" : "\u6279\u91cf\u56fe\u7247\u672a\u5f00\u542f\u6216\u672a\u6d4b\u8bd5\uff0c\u672c\u8f6e\u5c06\u8df3\u8fc7\u56fe\u7247\u9898\u3002"), 1)) : vue.createCommentVNode("", true), _cache[95] || (_cache[95] = vue.createElementVNode("div", {
+        vue.createElementBlock("div", _hoisted_75, [ vue.createElementVNode("div", null, vue.toDisplayString(aiPreviewLabel.value) + " \xb7 " + vue.toDisplayString(aiPreview.value.count) + " \u9898", 1), aiPreview.value.images ? (vue.openBlock(), 
+        vue.createElementBlock("div", _hoisted_76, "\u542b " + vue.toDisplayString(aiPreview.value.images) + " \u9053\u56fe\u7247\u9898\u3002" + vue.toDisplayString(settings.ai.imageAuto && aiImageCheckedAt.value ? "\u9010\u9898\u8bfb\u53d6\u5b8c\u6574\u56fe\u7247\u540e\u8c03\u7528\u6a21\u578b\u3002" : "\u6279\u91cf\u56fe\u7247\u672a\u5f00\u542f\u6216\u672a\u6d4b\u8bd5\uff0c\u672c\u8f6e\u5c06\u8df3\u8fc7\u56fe\u7247\u9898\u3002"), 1)) : vue.createCommentVNode("", true), _cache[99] || (_cache[99] = vue.createElementVNode("div", {
           class: "cap-mute"
-        }, "\u672c\u8f6e\u4e0d\u6263\u7231\u95ee\u7b54\u79ef\u5206\uff0c\u4ec5\u56de\u586b\u548c\u6682\u5b58\uff0c\u4e0d\u81ea\u52a8\u63d0\u4ea4\u3002\u6a21\u578b\u4e0e\u641c\u7d22\u8d39\u7528\u7531\u6240\u9009\u670d\u52a1\u7ed3\u7b97\uff0c\u8d85\u65f6\u4e5f\u53ef\u80fd\u8ba1\u8d39\u3002", -1)), vue.createElementVNode("div", _hoisted_75, [ vue.createElementVNode("button", {
+        }, "\u672c\u8f6e\u4e0d\u6263\u7231\u95ee\u7b54\u79ef\u5206\uff0c\u4ec5\u56de\u586b\u548c\u6682\u5b58\uff0c\u4e0d\u81ea\u52a8\u63d0\u4ea4\u3002\u6a21\u578b\u4e0e\u641c\u7d22\u8d39\u7528\u7531\u6240\u9009\u670d\u52a1\u7ed3\u7b97\uff0c\u8d85\u65f6\u4e5f\u53ef\u80fd\u8ba1\u8d39\u3002", -1)), vue.createElementVNode("div", _hoisted_77, [ vue.createElementVNode("button", {
           class: "btn",
           disabled: busy.value || !aiPreview.value.count,
           onClick: _cache[7] || (_cache[7] = $event => runManualAi(aiPreview.value.scope))
-        }, "\u5f00\u59cb " + vue.toDisplayString(aiPreviewLabel.value), 9, _hoisted_76), vue.createElementVNode("button", {
+        }, "\u5f00\u59cb " + vue.toDisplayString(aiPreviewLabel.value), 9, _hoisted_78), vue.createElementVNode("button", {
           class: "btn ghost",
           onClick: _cache[8] || (_cache[8] = $event => aiPreview.value = null)
         }, "\u53d6\u6d88") ]) ])) : vue.createCommentVNode("", true), aiTask.value ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_77, [ vue.createElementVNode("div", null, vue.toDisplayString(vue.unref(AI_TASK_PHASE)[aiTask.value.phase]) + " \xb7 " + vue.toDisplayString(aiTask.value.label), 1), busy.value && aiTask.value.currentQuestion ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_78, "\u5f53\u524d\u5904\u7406\u7b2c " + vue.toDisplayString(aiTask.value.currentQuestion) + " \u9898\u8d77\u3002", 1)) : vue.createCommentVNode("", true), vue.createElementVNode("div", _hoisted_79, "\u5904\u7406 " + vue.toDisplayString(aiTask.value.done) + "/" + vue.toDisplayString(aiTask.value.total) + " \xb7 \u5df2\u53d1\u9001 " + vue.toDisplayString(aiTask.value.sent) + " \xb7 \u56de\u586b " + vue.toDisplayString(aiTask.value.filled) + " \xb7 \u672a\u5b8c\u6210 " + vue.toDisplayString(aiTask.value.failed) + " \xb7 \u8df3\u8fc7 " + vue.toDisplayString(aiTask.value.skipped) + " \xb7 " + vue.toDisplayString(Math.max(0, aiElapsedSeconds.value)) + " \u79d2", 1), vue.createElementVNode("details", _hoisted_80, [ _cache[96] || (_cache[96] = vue.createElementVNode("summary", null, "\u8c03\u7528\u660e\u7ec6", -1)), vue.createElementVNode("div", null, "\u56fe\u7247\u51c6\u5907 " + vue.toDisplayString(aiTask.value.imagesPrepared) + " \u9898 \xb7 \u53d1\u9001 " + vue.toDisplayString(aiTask.value.batches) + " \u6279 \xb7 \u91cd\u8bd5 " + vue.toDisplayString(aiTask.value.retries) + " \u9898 \xb7 \u6a21\u578b\u8fd4\u56de " + vue.toDisplayString(aiTask.value.modelReturned) + " \u9898 \xb7 \u53ef\u7528\u7b54\u6848 " + vue.toDisplayString(aiTask.value.usable) + " \u9898\u3002", 1) ]), vue.createElementVNode("div", _hoisted_81, vue.toDisplayString(aiTask.value.webSearch ? "\u672c\u8f6e\u5141\u8bb8\u8054\u7f51\uff0c\u9010\u9898\u6765\u6e90\u5728\u7b54\u6848\u5361\u67e5\u770b\u3002" : "\u672c\u8f6e\u672a\u542f\u7528\u8054\u7f51\u3002"), 1), aiTask.value.filled ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_82, vue.toDisplayString(aiSaveLabel.value), 1)) : vue.createCommentVNode("", true), _cache[97] || (_cache[97] = vue.createElementVNode("div", {
+        vue.createElementBlock("div", _hoisted_79, [ vue.createElementVNode("div", null, vue.toDisplayString(vue.unref(AI_TASK_PHASE)[aiTask.value.phase]) + " \xb7 " + vue.toDisplayString(aiTask.value.label), 1), busy.value && aiTask.value.currentQuestion ? (vue.openBlock(), 
+        vue.createElementBlock("div", _hoisted_80, "\u5f53\u524d\u5904\u7406\u7b2c " + vue.toDisplayString(aiTask.value.currentQuestion) + " \u9898\u8d77\u3002", 1)) : vue.createCommentVNode("", true), vue.createElementVNode("div", _hoisted_81, "\u5904\u7406 " + vue.toDisplayString(aiTask.value.done) + "/" + vue.toDisplayString(aiTask.value.total) + " \xb7 \u5df2\u53d1\u9001 " + vue.toDisplayString(aiTask.value.sent) + " \xb7 \u56de\u586b " + vue.toDisplayString(aiTask.value.filled) + " \xb7 \u672a\u5b8c\u6210 " + vue.toDisplayString(aiTask.value.failed) + " \xb7 \u8df3\u8fc7 " + vue.toDisplayString(aiTask.value.skipped) + " \xb7 " + vue.toDisplayString(Math.max(0, aiElapsedSeconds.value)) + " \u79d2", 1), vue.createElementVNode("details", _hoisted_82, [ _cache[100] || (_cache[100] = vue.createElementVNode("summary", null, "\u8c03\u7528\u660e\u7ec6", -1)), vue.createElementVNode("div", null, "\u56fe\u7247\u51c6\u5907 " + vue.toDisplayString(aiTask.value.imagesPrepared) + " \u9898 \xb7 \u53d1\u9001 " + vue.toDisplayString(aiTask.value.batches) + " \u6279 \xb7 \u91cd\u8bd5 " + vue.toDisplayString(aiTask.value.retries) + " \u9898 \xb7 \u6a21\u578b\u8fd4\u56de " + vue.toDisplayString(aiTask.value.modelReturned) + " \u9898 \xb7 \u53ef\u7528\u7b54\u6848 " + vue.toDisplayString(aiTask.value.usable) + " \u9898\u3002", 1) ]), vue.createElementVNode("div", _hoisted_83, vue.toDisplayString(aiTask.value.webSearch ? "\u672c\u8f6e\u5141\u8bb8\u8054\u7f51\uff0c\u9010\u9898\u6765\u6e90\u5728\u7b54\u6848\u5361\u67e5\u770b\u3002" : "\u672c\u8f6e\u672a\u542f\u7528\u8054\u7f51\u3002"), 1), aiTask.value.filled ? (vue.openBlock(), 
+        vue.createElementBlock("div", _hoisted_84, vue.toDisplayString(aiSaveLabel.value), 1)) : vue.createCommentVNode("", true), _cache[101] || (_cache[101] = vue.createElementVNode("div", {
           class: "cap-mute"
         }, "\u672c\u8f6e AI \u8c03\u7528\u4e0d\u6536\u7231\u95ee\u7b54\u79ef\u5206\uff1b\u6a21\u578b\u8d39\u7528\u7531\u6240\u9009\u670d\u52a1\u7ed3\u7b97\u3002", -1)), busy.value ? (vue.openBlock(), 
         vue.createElementBlock("button", {
@@ -19602,61 +20199,61 @@
           class: "btn ghost sm",
           onClick: _cache[9] || (_cache[9] = $event => previewAi("retry"))
         }, "\u7ee7\u7eed\u5269\u4f59\u9898")) : vue.createCommentVNode("", true) ])) : vue.createCommentVNode("", true) ])) : vue.createCommentVNode("", true), list.value.length ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_83, [ vue.createElementVNode("button", {
+        vue.createElementBlock("div", _hoisted_85, [ vue.createElementVNode("button", {
           class: "fold",
           onClick: _cache[10] || (_cache[10] = $event => navOpen.value = !navOpen.value)
-        }, [ _cache[99] || (_cache[99] = vue.createTextVNode("\u9898\u76ee\u5bfc\u822a", -1)), (vue.openBlock(), 
+        }, [ _cache[103] || (_cache[103] = vue.createTextVNode("\u9898\u76ee\u5bfc\u822a", -1)), (vue.openBlock(), 
         vue.createElementBlock("svg", {
           class: vue.normalizeClass([ "ic sm chev", {
             right: !navOpen.value
           } ])
-        }, [ ..._cache[98] || (_cache[98] = [ vue.createElementVNode("use", {
+        }, [ ..._cache[102] || (_cache[102] = [ vue.createElementVNode("use", {
           href: "#i-chevron"
         }, null, -1) ]) ], 2)) ]), navOpen.value ? (vue.openBlock(), vue.createElementBlock(vue.Fragment, {
           key: 0
-        }, [ _cache[100] || (_cache[100] = vue.createStaticVNode('<div class="legend"><span><i class="sw cur"></i>\u5f53\u524d</span><span><i class="sw hit"></i>\u5df2\u7b54</span><span><i class="sw"></i>\u672a\u7b54</span><span><i class="sw miss"></i>\u65e0\u7b54\u6848</span></div>', 1)), vue.createElementVNode("div", _hoisted_84, [ (vue.openBlock(true), 
+        }, [ _cache[104] || (_cache[104] = vue.createStaticVNode('<div class="legend"><span><i class="sw cur"></i>\u5f53\u524d</span><span><i class="sw hit"></i>\u5df2\u7b54</span><span><i class="sw"></i>\u672a\u7b54</span><span><i class="sw miss"></i>\u65e0\u7b54\u6848</span></div>', 1)), vue.createElementVNode("div", _hoisted_86, [ (vue.openBlock(true), 
         vue.createElementBlock(vue.Fragment, null, vue.renderList(list.value, (it, i) => (vue.openBlock(), 
         vue.createElementBlock("button", {
           key: i,
           class: vue.normalizeClass([ "cell", cellClass(it, i) ]),
           onClick: $event => jump(i)
-        }, vue.toDisplayString(i + 1), 11, _hoisted_85))), 128)) ]) ], 64)) : vue.createCommentVNode("", true) ])) : vue.createCommentVNode("", true), cur.value ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_86, [ cur.value.status === "decodeFail" ? (vue.openBlock(), 
+        }, vue.toDisplayString(i + 1), 11, _hoisted_87))), 128)) ]) ], 64)) : vue.createCommentVNode("", true) ])) : vue.createCommentVNode("", true), cur.value ? (vue.openBlock(), 
+        vue.createElementBlock("div", _hoisted_88, [ cur.value.status === "decodeFail" ? (vue.openBlock(), 
         vue.createElementBlock(vue.Fragment, {
           key: 0
-        }, [ vue.createElementVNode("div", _hoisted_87, [ vue.createElementVNode("span", _hoisted_88, "\u7b2c " + vue.toDisplayString(curInx.value + 1) + " \u9898", 1), _cache[101] || (_cache[101] = vue.createElementVNode("span", {
+        }, [ vue.createElementVNode("div", _hoisted_89, [ vue.createElementVNode("span", _hoisted_90, "\u7b2c " + vue.toDisplayString(curInx.value + 1) + " \u9898", 1), _cache[105] || (_cache[105] = vue.createElementVNode("span", {
           class: "tag neutral"
-        }, "\u89e3\u7801\u5931\u8d25", -1)) ]), _cache[102] || (_cache[102] = vue.createElementVNode("div", {
+        }, "\u89e3\u7801\u5931\u8d25", -1)) ]), _cache[106] || (_cache[106] = vue.createElementVNode("div", {
           class: "stem"
-        }, "\uff08\u9898\u9762\u89e3\u6790\u5931\u8d25\uff0c\u5df2\u8df3\u8fc7\uff09", -1)), _cache[103] || (_cache[103] = vue.createElementVNode("div", {
+        }, "\uff08\u9898\u9762\u89e3\u6790\u5931\u8d25\uff0c\u5df2\u8df3\u8fc7\uff09", -1)), _cache[107] || (_cache[107] = vue.createElementVNode("div", {
           class: "cap-mute"
         }, "\u89e3\u6790\u5931\u8d25 \xb7 \u672a\u6263\u5206 \xb7 \u9700\u624b\u52a8\u6838\u5bf9", -1)) ], 64)) : cur.value.status === "unsupported" ? (vue.openBlock(), 
         vue.createElementBlock(vue.Fragment, {
           key: 1
-        }, [ vue.createElementVNode("div", _hoisted_89, [ vue.createElementVNode("span", _hoisted_90, "\u7b2c " + vue.toDisplayString(curInx.value + 1) + " \u9898", 1), _cache[104] || (_cache[104] = vue.createElementVNode("span", {
+        }, [ vue.createElementVNode("div", _hoisted_91, [ vue.createElementVNode("span", _hoisted_92, "\u7b2c " + vue.toDisplayString(curInx.value + 1) + " \u9898", 1), _cache[108] || (_cache[108] = vue.createElementVNode("span", {
           class: "tag neutral"
-        }, "\u5185\u5bb9\u89e3\u6790\u5931\u8d25", -1)) ]), _cache[105] || (_cache[105] = vue.createElementVNode("div", {
+        }, "\u5185\u5bb9\u89e3\u6790\u5931\u8d25", -1)) ]), _cache[109] || (_cache[109] = vue.createElementVNode("div", {
           class: "stem"
-        }, "\uff08\u9898\u76ee\u65e0\u5408\u6cd5\u6587\u5b57\u6216\u56fe\u7247\uff0c\u5df2\u8df3\u8fc7\uff09", -1)), _cache[106] || (_cache[106] = vue.createElementVNode("div", {
+        }, "\uff08\u9898\u76ee\u65e0\u5408\u6cd5\u6587\u5b57\u6216\u56fe\u7247\uff0c\u5df2\u8df3\u8fc7\uff09", -1)), _cache[110] || (_cache[110] = vue.createElementVNode("div", {
           class: "cap-mute"
         }, "\u672a\u641c\u7d22 \xb7 \u672a\u6263\u5206 \xb7 \u672a\u56de\u586b", -1)) ], 64)) : (vue.openBlock(), 
         vue.createElementBlock(vue.Fragment, {
           key: 2
-        }, [ vue.createElementVNode("div", _hoisted_91, [ vue.createElementVNode("span", _hoisted_92, "\u7b2c " + vue.toDisplayString(curInx.value + 1) + " \u9898", 1), vue.createElementVNode("div", _hoisted_93, [ cur.value.treeProgress && cur.value.treeProgress.total > 1 ? (vue.openBlock(), 
-        vue.createElementBlock("span", _hoisted_94, " \u7236\u9898 " + vue.toDisplayString(cur.value.treeProgress.hit) + "/" + vue.toDisplayString(cur.value.treeProgress.total) + " \xb7 " + vue.toDisplayString(treeStatusLabel(cur.value.treeProgress.status)), 1)) : vue.createCommentVNode("", true), vue.createElementVNode("button", {
+        }, [ vue.createElementVNode("div", _hoisted_93, [ vue.createElementVNode("span", _hoisted_94, "\u7b2c " + vue.toDisplayString(curInx.value + 1) + " \u9898", 1), vue.createElementVNode("div", _hoisted_95, [ cur.value.treeProgress && cur.value.treeProgress.total > 1 ? (vue.openBlock(), 
+        vue.createElementBlock("span", _hoisted_96, " \u7236\u9898 " + vue.toDisplayString(cur.value.treeProgress.hit) + "/" + vue.toDisplayString(cur.value.treeProgress.total) + " \xb7 " + vue.toDisplayString(treeStatusLabel(cur.value.treeProgress.status)), 1)) : vue.createCommentVNode("", true), vue.createElementVNode("button", {
           class: "btn ghost sm sub",
           disabled: busy.value,
           onClick: reAnswerCurrent
-        }, "\u91cd\u7b54\u672c\u9898", 8, _hoisted_95), aiUsageMode.value !== "off" && aiCanAnswer.value ? (vue.openBlock(), 
+        }, "\u91cd\u7b54\u672c\u9898", 8, _hoisted_97), aiUsageMode.value !== "off" && aiCanAnswer.value ? (vue.openBlock(), 
         vue.createElementBlock("button", {
           key: 1,
           class: "btn ghost sm sub",
           disabled: busy.value,
           onClick: aiAnswerCurrent
-        }, vue.toDisplayString(cur.value.answer.length ? "AI \u91cd\u7b54\u5e76\u66ff\u6362" : "AI \u7b54\u8fd9\u9898"), 9, _hoisted_96)) : vue.createCommentVNode("", true) ]) ]), vue.createElementVNode("div", _hoisted_97, [ vue.createElementVNode("span", _hoisted_98, "[" + vue.toDisplayString(currentTypeLabel.value) + "]", 1), vue.createVNode(_sfc_main$1, {
+        }, vue.toDisplayString(cur.value.answer.length ? "AI \u91cd\u7b54\u5e76\u66ff\u6362" : "AI \u7b54\u8fd9\u9898"), 9, _hoisted_98)) : vue.createCommentVNode("", true) ]) ]), vue.createElementVNode("div", _hoisted_99, [ vue.createElementVNode("span", _hoisted_100, "[" + vue.toDisplayString(currentTypeLabel.value) + "]", 1), vue.createVNode(_sfc_main$1, {
           content: cur.value.q.stem,
           "max-height": "180px"
-        }, null, 8, [ "content" ]) ]), vue.createElementVNode("div", _hoisted_99, [ (vue.openBlock(true), 
+        }, null, 8, [ "content" ]) ]), vue.createElementVNode("div", _hoisted_101, [ (vue.openBlock(true), 
         vue.createElementBlock(vue.Fragment, null, vue.renderList(shownOpts.value, x => (vue.openBlock(), 
         vue.createElementBlock("div", {
           key: x.i,
@@ -19681,7 +20278,7 @@
           class: vue.normalizeClass([ "ic sm chev", {
             right: !optsExpanded.value
           } ])
-        }, [ ..._cache[107] || (_cache[107] = [ vue.createElementVNode("use", {
+        }, [ ..._cache[111] || (_cache[111] = [ vue.createElementVNode("use", {
           href: "#i-chevron"
         }, null, -1) ]) ], 2)) ])) : vue.createCommentVNode("", true), discussionContext.value && aiUsageMode.value !== "off" ? (vue.openBlock(), 
         vue.createBlock(_sfc_main$2, {
@@ -19692,18 +20289,18 @@
           available: aiCanAnswer.value && (aiLocal.value || loggedIn.value),
           "image-verified": !!aiImageCheckedAt.value,
           onConfigure: configureDiscussion
-        }, null, 8, [ "context", "disabled", "available", "image-verified" ])) : vue.createCommentVNode("", true), vue.createElementVNode("div", _hoisted_100, [ vue.createElementVNode("div", _hoisted_101, [ _cache[108] || (_cache[108] = vue.createElementVNode("span", {
+        }, null, 8, [ "context", "disabled", "available", "image-verified" ])) : vue.createCommentVNode("", true), vue.createElementVNode("div", _hoisted_102, [ vue.createElementVNode("div", _hoisted_103, [ _cache[112] || (_cache[112] = vue.createElementVNode("span", {
           class: "answer-label"
-        }, "\u53c2\u8003\u7b54\u6848", -1)), vue.createElementVNode("div", _hoisted_102, [ cur.value.aiGenerated ? (vue.openBlock(), 
-        vue.createElementBlock("span", _hoisted_103, "AI \u751f\u6210 \xb7 \u5f85\u6838\u5bf9")) : vue.createCommentVNode("", true), !cur.value.answer.length && cur.value.aiSkipReason ? (vue.openBlock(), 
-        vue.createElementBlock("span", _hoisted_104, vue.toDisplayString(vue.unref(AI_SKIP_LABEL)[cur.value.aiSkipReason]), 1)) : vue.createCommentVNode("", true), cur.value.answer.length ? (vue.openBlock(), 
-        vue.createElementBlock("span", _hoisted_105, vue.toDisplayString(cur.value.filled ? "\u5df2\u56de\u586b" : "\u5339\u914d\u5931\u8d25"), 1)) : vue.createCommentVNode("", true) ]) ]), _cache[110] || (_cache[110] = vue.createElementVNode("div", {
+        }, "\u53c2\u8003\u7b54\u6848", -1)), vue.createElementVNode("div", _hoisted_104, [ cur.value.aiGenerated ? (vue.openBlock(), 
+        vue.createElementBlock("span", _hoisted_105, "AI \u751f\u6210 \xb7 \u5f85\u6838\u5bf9")) : vue.createCommentVNode("", true), !cur.value.answer.length && cur.value.aiSkipReason ? (vue.openBlock(), 
+        vue.createElementBlock("span", _hoisted_106, vue.toDisplayString(vue.unref(AI_SKIP_LABEL)[cur.value.aiSkipReason]), 1)) : vue.createCommentVNode("", true), cur.value.answer.length ? (vue.openBlock(), 
+        vue.createElementBlock("span", _hoisted_107, vue.toDisplayString(cur.value.filled ? "\u5df2\u56de\u586b" : "\u5339\u914d\u5931\u8d25"), 1)) : vue.createCommentVNode("", true) ]) ]), _cache[114] || (_cache[114] = vue.createElementVNode("div", {
           class: "cap-mute"
         }, "\u7b54\u6848\u4ec5\u4f9b\u53c2\u8003\uff0c\u81ea\u884c\u6838\u5bf9\u3002", -1)), cur.value.aiState ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_106, [ vue.createTextVNode("AI \u672c\u6b21\u72b6\u6001\uff1a" + vue.toDisplayString(cur.value.aiState === "filled" ? "\u5df2\u5b89\u5168\u56de\u586b" : cur.value.aiState === "returned" ? "\u6709\u7b54\u6848\u4f46\u672a\u5b8c\u6210\u5b89\u5168\u5199\u5165" : cur.value.aiState === "failed" ? "\u672a\u5b8c\u6210" : cur.value.aiState === "budget" ? "\u8fbe\u5230\u672c\u8f6e\u65f6\u9650" : cur.value.aiState === "cancelled" ? "\u5df2\u505c\u6b62" : cur.value.aiState === "not-sent" ? "\u672c\u8f6e\u672a\u53d1\u9001" : "\u7b49\u5f85\u6a21\u578b\u8fd4\u56de"), 1), cur.value.aiSkipReason ? (vue.openBlock(), 
-        vue.createElementBlock("span", _hoisted_107, " \xb7 " + vue.toDisplayString(vue.unref(AI_SKIP_LABEL)[cur.value.aiSkipReason]), 1)) : vue.createCommentVNode("", true) ])) : vue.createCommentVNode("", true), cur.value.aiSearch ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_108, vue.toDisplayString(vue.unref(AI_SEARCH_STATE)[cur.value.aiSearch.state]), 1)) : vue.createCommentVNode("", true), ((_b2 = cur.value.aiSearch) == null ? void 0 : _b2.sources.length) ? (vue.openBlock(), 
-        vue.createElementBlock("details", _hoisted_109, [ vue.createElementVNode("summary", _hoisted_110, "\u67e5\u770b\u672c\u9898\u68c0\u7d22\u6765\u6e90 " + vue.toDisplayString(cur.value.aiSearch.sources.length), 1), (vue.openBlock(true), 
+        vue.createElementBlock("div", _hoisted_108, [ vue.createTextVNode("AI \u672c\u6b21\u72b6\u6001\uff1a" + vue.toDisplayString(cur.value.aiState === "filled" ? "\u5df2\u5b89\u5168\u56de\u586b" : cur.value.aiState === "returned" ? "\u6709\u7b54\u6848\u4f46\u672a\u5b8c\u6210\u5b89\u5168\u5199\u5165" : cur.value.aiState === "failed" ? "\u672a\u5b8c\u6210" : cur.value.aiState === "budget" ? "\u8fbe\u5230\u672c\u8f6e\u65f6\u9650" : cur.value.aiState === "cancelled" ? "\u5df2\u505c\u6b62" : cur.value.aiState === "not-sent" ? "\u672c\u8f6e\u672a\u53d1\u9001" : "\u7b49\u5f85\u6a21\u578b\u8fd4\u56de"), 1), cur.value.aiSkipReason ? (vue.openBlock(), 
+        vue.createElementBlock("span", _hoisted_109, " \xb7 " + vue.toDisplayString(vue.unref(AI_SKIP_LABEL)[cur.value.aiSkipReason]), 1)) : vue.createCommentVNode("", true) ])) : vue.createCommentVNode("", true), cur.value.aiSearch ? (vue.openBlock(), 
+        vue.createElementBlock("div", _hoisted_110, vue.toDisplayString(vue.unref(AI_SEARCH_STATE)[cur.value.aiSearch.state]), 1)) : vue.createCommentVNode("", true), ((_b2 = cur.value.aiSearch) == null ? void 0 : _b2.sources.length) ? (vue.openBlock(), 
+        vue.createElementBlock("details", _hoisted_111, [ vue.createElementVNode("summary", _hoisted_112, "\u67e5\u770b\u672c\u9898\u68c0\u7d22\u6765\u6e90 " + vue.toDisplayString(cur.value.aiSearch.sources.length), 1), (vue.openBlock(true), 
         vue.createElementBlock(vue.Fragment, null, vue.renderList(cur.value.aiSearch.sources, source => (vue.openBlock(), 
         vue.createElementBlock("div", {
           key: source.url
@@ -19711,56 +20308,56 @@
           href: source.url,
           target: "_blank",
           rel: "noopener noreferrer"
-        }, vue.toDisplayString(source.title || source.url), 9, _hoisted_111) ]))), 128)) ])) : vue.createCommentVNode("", true), cur.value.aiState === "filled" ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_112, vue.toDisplayString(aiSaveLabel.value) + " \xb7 \u672c\u6b21 AI \u8c03\u7528\u4e0d\u6263\u7231\u95ee\u7b54\u79ef\u5206\u3002", 1)) : vue.createCommentVNode("", true), ((_c = cur.value.answerPlan) == null ? void 0 : _c.kind) === "slots" ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_113, [ (vue.openBlock(true), vue.createElementBlock(vue.Fragment, null, vue.renderList(cur.value.answerPlan.slots, (slot, slotIndex) => (vue.openBlock(), 
+        }, vue.toDisplayString(source.title || source.url), 9, _hoisted_113) ]))), 128)) ])) : vue.createCommentVNode("", true), cur.value.aiState === "filled" ? (vue.openBlock(), 
+        vue.createElementBlock("div", _hoisted_114, vue.toDisplayString(aiSaveLabel.value) + " \xb7 \u672c\u6b21 AI \u8c03\u7528\u4e0d\u6263\u7231\u95ee\u7b54\u79ef\u5206\u3002", 1)) : vue.createCommentVNode("", true), ((_c = cur.value.answerPlan) == null ? void 0 : _c.kind) === "slots" ? (vue.openBlock(), 
+        vue.createElementBlock("div", _hoisted_115, [ (vue.openBlock(true), vue.createElementBlock(vue.Fragment, null, vue.renderList(cur.value.answerPlan.slots, (slot, slotIndex) => (vue.openBlock(), 
         vue.createElementBlock("div", {
           key: slot.slotId,
           class: "answer-item"
-        }, [ vue.createElementVNode("span", _hoisted_114, "\u7a7a " + vue.toDisplayString(slotIndex + 1), 1), vue.createElementVNode("span", _hoisted_115, [ (vue.openBlock(true), 
+        }, [ vue.createElementVNode("span", _hoisted_116, "\u7a7a " + vue.toDisplayString(slotIndex + 1), 1), vue.createElementVNode("span", _hoisted_117, [ (vue.openBlock(true), 
         vue.createElementBlock(vue.Fragment, null, vue.renderList(slot.values, (value, valueIndex) => (vue.openBlock(), 
         vue.createElementBlock(vue.Fragment, {
           key: valueIndex
-        }, [ valueIndex ? (vue.openBlock(), vue.createElementBlock("span", _hoisted_116, "\u3001")) : vue.createCommentVNode("", true), vue.createVNode(_sfc_main$1, {
+        }, [ valueIndex ? (vue.openBlock(), vue.createElementBlock("span", _hoisted_118, "\u3001")) : vue.createCommentVNode("", true), vue.createVNode(_sfc_main$1, {
           content: value,
           "max-height": "120px"
         }, null, 8, [ "content" ]) ], 64))), 128)) ]) ]))), 128)) ])) : ((_d = cur.value.answerPlan) == null ? void 0 : _d.kind) === "matching-pair" ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_117, [ _cache[109] || (_cache[109] = vue.createElementVNode("span", {
+        vue.createElementBlock("div", _hoisted_119, [ _cache[113] || (_cache[113] = vue.createElementVNode("span", {
           class: "answer-key"
-        }, "\u914d\u5bf9", -1)), vue.createElementVNode("span", _hoisted_118, [ vue.createVNode(_sfc_main$1, {
+        }, "\u914d\u5bf9", -1)), vue.createElementVNode("span", _hoisted_120, [ vue.createVNode(_sfc_main$1, {
           content: cur.value.answerPlan.displayValue,
           "max-height": "120px"
-        }, null, 8, [ "content" ]) ]) ])) : cur.value.answer.length ? (vue.openBlock(), vue.createElementBlock("div", _hoisted_119, [ (vue.openBlock(true), 
+        }, null, 8, [ "content" ]) ]) ])) : cur.value.answer.length ? (vue.openBlock(), vue.createElementBlock("div", _hoisted_121, [ (vue.openBlock(true), 
         vue.createElementBlock(vue.Fragment, null, vue.renderList(cur.value.answer, (answer, index) => (vue.openBlock(), 
         vue.createElementBlock(vue.Fragment, {
           key: index
-        }, [ index ? (vue.openBlock(), vue.createElementBlock("span", _hoisted_120, "\u3001")) : vue.createCommentVNode("", true), vue.createVNode(_sfc_main$1, {
+        }, [ index ? (vue.openBlock(), vue.createElementBlock("span", _hoisted_122, "\u3001")) : vue.createCommentVNode("", true), vue.createVNode(_sfc_main$1, {
           content: answer,
           "max-height": "120px"
-        }, null, 8, [ "content" ]) ], 64))), 128)) ])) : (vue.openBlock(), vue.createElementBlock("div", _hoisted_121, vue.toDisplayString(cur.value.status === "pending" ? "\u7b49\u5f85\u67e5\u9898" : "\u6682\u672a\u627e\u5230\u7b54\u6848"), 1)) ]) ], 64)) ])) : vue.createCommentVNode("", true) ], 64)) : tab.value === "harvest" ? (vue.openBlock(), 
+        }, null, 8, [ "content" ]) ], 64))), 128)) ])) : (vue.openBlock(), vue.createElementBlock("div", _hoisted_123, vue.toDisplayString(cur.value.status === "pending" ? "\u7b49\u5f85\u67e5\u9898" : "\u6682\u672a\u627e\u5230\u7b54\u6848"), 1)) ]) ], 64)) ])) : vue.createCommentVNode("", true) ], 64)) : tab.value === "harvest" ? (vue.openBlock(), 
         vue.createElementBlock(vue.Fragment, {
           key: 2
         }, [ harvestedList.value.length ? (vue.openBlock(), vue.createElementBlock(vue.Fragment, {
           key: 0
-        }, [ vue.createElementVNode("div", _hoisted_122, [ vue.createElementVNode("div", _hoisted_123, [ _cache[111] || (_cache[111] = vue.createElementVNode("span", {
+        }, [ vue.createElementVNode("div", _hoisted_124, [ vue.createElementVNode("div", _hoisted_125, [ _cache[115] || (_cache[115] = vue.createElementVNode("span", {
           class: "locator"
-        }, "\u672c\u9875\u6536\u5f55", -1)), vue.createElementVNode("div", _hoisted_124, [ vue.createElementVNode("span", _hoisted_125, vue.toDisplayString(harvestedList.value.length) + " \u9898", 1), vue.createElementVNode("button", {
+        }, "\u672c\u9875\u6536\u5f55", -1)), vue.createElementVNode("div", _hoisted_126, [ vue.createElementVNode("span", _hoisted_127, vue.toDisplayString(harvestedList.value.length) + " \u9898", 1), vue.createElementVNode("button", {
           class: "btn ghost sm",
           onClick: exportHarvest
-        }, "\u5bfc\u51fa\u672c\u9875\u6536\u5f55") ]) ]), _cache[112] || (_cache[112] = vue.createElementVNode("div", {
+        }, "\u5bfc\u51fa\u672c\u9875\u6536\u5f55") ]) ]), _cache[116] || (_cache[116] = vue.createElementVNode("div", {
           class: "cap-mute"
         }, "\u505a\u8fc7\u5e76\u51fa\u5206\u7684\u9898\u76ee\u5df2\u6536\u5f55\u5230\u672c\u673a\uff0c\u547d\u4e2d\u4e0d\u6263\u5206\u3001\u4e0d\u8054\u7f51\u3002\u5168\u90e8\u8bb0\u5f55\u4e0e\u5907\u4efd\u5728\u300c\u7cfb\u7edf \xb7 \u7f13\u5b58\u300d\u3002", -1)) ]), (vue.openBlock(true), 
         vue.createElementBlock(vue.Fragment, null, vue.renderList(harvestedList.value, (h, i) => (vue.openBlock(), 
         vue.createElementBlock("div", {
           key: h.unitHash,
           class: "ent"
-        }, [ vue.createElementVNode("div", _hoisted_126, [ vue.createElementVNode("span", _hoisted_127, vue.toDisplayString(h.stem ? vue.unref(harvestTypeLabel)(h.itemType) : "\u65e0\u9898\u9762"), 1), vue.createElementVNode("span", _hoisted_128, vue.toDisplayString(i + 1), 1), !h.persisted ? (vue.openBlock(), 
-        vue.createElementBlock("span", _hoisted_129, "\xb7 \u672a\u4fdd\u5b58")) : vue.createCommentVNode("", true) ]), vue.createElementVNode("div", {
+        }, [ vue.createElementVNode("div", _hoisted_128, [ vue.createElementVNode("span", _hoisted_129, vue.toDisplayString(h.stem ? vue.unref(harvestTypeLabel)(h.itemType) : "\u65e0\u9898\u9762"), 1), vue.createElementVNode("span", _hoisted_130, vue.toDisplayString(i + 1), 1), !h.persisted ? (vue.openBlock(), 
+        vue.createElementBlock("span", _hoisted_131, "\xb7 \u672a\u4fdd\u5b58")) : vue.createCommentVNode("", true) ]), vue.createElementVNode("div", {
           class: vue.normalizeClass([ "ent-q", {
             "cap-mute": !h.stem
           } ])
-        }, vue.toDisplayString(h.stem || "\u8fd9\u6761\u6ca1\u6709\u9898\u9762\uff08\u6765\u6e90\u672a\u63d0\u4f9b\uff09\uff0c\u4ecd\u53ef\u6b63\u5e38\u547d\u4e2d"), 3), vue.createElementVNode("div", _hoisted_130, vue.toDisplayString(h.values.join("\u3001")), 1), h.options && h.options.length ? (vue.openBlock(), 
-        vue.createElementBlock("details", _hoisted_131, [ vue.createElementVNode("summary", _hoisted_132, "\u9009\u9879 " + vue.toDisplayString(h.options.length) + " \u9879", 1), (vue.openBlock(true), 
+        }, vue.toDisplayString(h.stem || "\u8fd9\u6761\u6ca1\u6709\u9898\u9762\uff08\u6765\u6e90\u672a\u63d0\u4f9b\uff09\uff0c\u4ecd\u53ef\u6b63\u5e38\u547d\u4e2d"), 3), vue.createElementVNode("div", _hoisted_132, vue.toDisplayString(h.values.join("\u3001")), 1), h.options && h.options.length ? (vue.openBlock(), 
+        vue.createElementBlock("details", _hoisted_133, [ vue.createElementVNode("summary", _hoisted_134, "\u9009\u9879 " + vue.toDisplayString(h.options.length) + " \u9879", 1), (vue.openBlock(true), 
         vue.createElementBlock(vue.Fragment, null, vue.renderList(h.options, (op, oi) => (vue.openBlock(), 
         vue.createElementBlock("div", {
           key: oi,
@@ -19768,19 +20365,19 @@
         }, vue.toDisplayString(letter2(oi)) + "\u3001" + vue.toDisplayString(op), 1))), 128)) ])) : vue.createCommentVNode("", true) ]))), 128)) ], 64)) : (vue.openBlock(), 
         vue.createElementBlock(vue.Fragment, {
           key: 1
-        }, [ vue.createElementVNode("div", _hoisted_133, [ _cache[113] || (_cache[113] = vue.createElementVNode("div", {
+        }, [ vue.createElementVNode("div", _hoisted_135, [ _cache[117] || (_cache[117] = vue.createElementVNode("div", {
           class: "standby-title"
-        }, "\u672c\u9875\u6682\u65e0\u6536\u5f55", -1)), vue.createElementVNode("div", _hoisted_134, "\u6253\u5f00\u5df2\u6279\u9605\u7684\u4f5c\u4e1a\u6216\u8003\u8bd5\u7ed3\u679c\u9875\uff0c\u4f1a\u81ea\u52a8\u628a\u4f60\u505a\u5bf9\u7684\u9898\u6536\u5f55\u5230\u672c\u673a\u3002\u7d2f\u8ba1\u5df2\u6536\u5f55 " + vue.toDisplayString(localCacheCount.value) + " \u9898\uff0c\u5168\u90e8\u8bb0\u5f55\u5728\u300c\u7cfb\u7edf \xb7 \u7f13\u5b58\u300d\u3002", 1) ]), vue.createElementVNode("button", {
+        }, "\u672c\u9875\u6682\u65e0\u6536\u5f55", -1)), vue.createElementVNode("div", _hoisted_136, "\u6253\u5f00\u5df2\u6279\u9605\u7684\u4f5c\u4e1a\u6216\u8003\u8bd5\u7ed3\u679c\u9875\uff0c\u4f1a\u81ea\u52a8\u628a\u4f60\u505a\u5bf9\u7684\u9898\u6536\u5f55\u5230\u672c\u673a\u3002\u7d2f\u8ba1\u5df2\u6536\u5f55 " + vue.toDisplayString(localCacheCount.value) + " \u9898\uff0c\u5168\u90e8\u8bb0\u5f55\u5728\u300c\u7cfb\u7edf \xb7 \u7f13\u5b58\u300d\u3002", 1) ]), vue.createElementVNode("button", {
           class: "btn ghost block",
           onClick: goCacheManage
         }, "\u53bb\u7f13\u5b58\u7ba1\u7406") ], 64)) ], 64)) : tab.value === "system" && systemSub.value === "general" ? (vue.openBlock(), 
         vue.createElementBlock(vue.Fragment, {
           key: 3
-        }, [ hasFeature("answer") ? (vue.openBlock(), vue.createElementBlock("div", _hoisted_135, [ _cache[117] || (_cache[117] = vue.createElementVNode("div", {
+        }, [ hasFeature("answer") ? (vue.openBlock(), vue.createElementBlock("div", _hoisted_137, [ _cache[121] || (_cache[121] = vue.createElementVNode("div", {
           class: "gh2"
-        }, "\u7b54\u9898\u884c\u4e3a", -1)), vue.createElementVNode("div", _hoisted_136, [ _cache[114] || (_cache[114] = vue.createElementVNode("span", {
+        }, "\u7b54\u9898\u884c\u4e3a", -1)), vue.createElementVNode("div", _hoisted_138, [ _cache[118] || (_cache[118] = vue.createElementVNode("span", {
           class: "lbl"
-        }, "\u7b54\u9898\u95f4\u9694", -1)), vue.createElementVNode("span", _hoisted_137, vue.toDisplayString(settings.delayMs) + " ms", 1) ]), vue.withDirectives(vue.createElementVNode("input", {
+        }, "\u7b54\u9898\u95f4\u9694", -1)), vue.createElementVNode("span", _hoisted_139, vue.toDisplayString(settings.delayMs) + " ms", 1) ]), vue.withDirectives(vue.createElementVNode("input", {
           class: "range",
           type: "range",
           min: "500",
@@ -19790,21 +20387,21 @@
           onChange: persist
         }, null, 544), [ [ vue.vModelText, settings.delayMs, void 0, {
           number: true
-        } ] ]), _cache[118] || (_cache[118] = vue.createElementVNode("div", {
+        } ] ]), _cache[122] || (_cache[122] = vue.createElementVNode("div", {
           class: "cap-mute"
         }, "\u76f8\u90bb\u4e24\u9898\u4e4b\u95f4\u7684\u5904\u7406\u95f4\u9694", -1)), (vue.openBlock(), 
         vue.createElementBlock(vue.Fragment, null, vue.renderList(GENERAL_SWITCHES, s => (vue.openBlock(), 
         vue.createElementBlock(vue.Fragment, {
           key: s.key
-        }, [ vue.createElementVNode("div", _hoisted_138, [ vue.createElementVNode("button", {
+        }, [ vue.createElementVNode("div", _hoisted_140, [ vue.createElementVNode("button", {
           class: vue.normalizeClass([ "switch", {
             off: !settings[s.key]
           } ]),
           onClick: s.toggle,
           "aria-label": `${s.label}\u5f00\u5173`
-        }, [ ..._cache[115] || (_cache[115] = [ vue.createElementVNode("i", null, null, -1) ]) ], 10, _hoisted_139), vue.createElementVNode("span", _hoisted_140, vue.toDisplayString(s.label), 1) ]), vue.createElementVNode("div", _hoisted_141, vue.toDisplayString(s.hint), 1) ], 64))), 64)), vue.createElementVNode("div", _hoisted_142, [ _cache[116] || (_cache[116] = vue.createElementVNode("span", {
+        }, [ ..._cache[119] || (_cache[119] = [ vue.createElementVNode("i", null, null, -1) ]) ], 10, _hoisted_141), vue.createElementVNode("span", _hoisted_142, vue.toDisplayString(s.label), 1) ]), vue.createElementVNode("div", _hoisted_143, vue.toDisplayString(s.hint), 1) ], 64))), 64)), vue.createElementVNode("div", _hoisted_144, [ _cache[120] || (_cache[120] = vue.createElementVNode("span", {
           class: "lbl"
-        }, "\u63d0\u4ea4\u9608\u503c", -1)), vue.createElementVNode("span", _hoisted_143, "\u53ef\u4fe1\u547d\u4e2d \u2265 " + vue.toDisplayString(Math.round(settings.autoSubmitThreshold * 100)) + "%", 1) ]), vue.withDirectives(vue.createElementVNode("input", {
+        }, "\u63d0\u4ea4\u9608\u503c", -1)), vue.createElementVNode("span", _hoisted_145, "\u53ef\u4fe1\u547d\u4e2d \u2265 " + vue.toDisplayString(Math.round(settings.autoSubmitThreshold * 100)) + "%", 1) ]), vue.withDirectives(vue.createElementVNode("input", {
           class: "range",
           type: "range",
           min: "0.5",
@@ -19814,55 +20411,55 @@
           onChange: persist
         }, null, 544), [ [ vue.vModelText, settings.autoSubmitThreshold, void 0, {
           number: true
-        } ] ]), _cache[119] || (_cache[119] = vue.createElementVNode("div", {
+        } ] ]), _cache[123] || (_cache[123] = vue.createElementVNode("div", {
           class: "cap-mute"
-        }, "\u8fbe\u5230\u9608\u503c\u624d\u63d0\u4ea4\uff0c\u4f4e\u4e8e\u53ea\u6682\u5b58\u3002\u968f\u673a\u4f5c\u7b54\u586b\u7684\u7a7a\u4e0d\u7b97\u53ef\u4fe1\u547d\u4e2d\u3002", -1)) ])) : vue.createCommentVNode("", true), _cache[132] || (_cache[132] = vue.createElementVNode("div", {
+        }, "\u8fbe\u5230\u9608\u503c\u624d\u63d0\u4ea4\uff0c\u4f4e\u4e8e\u53ea\u6682\u5b58\u3002\u968f\u673a\u4f5c\u7b54\u586b\u7684\u7a7a\u4e0d\u7b97\u53ef\u4fe1\u547d\u4e2d\u3002", -1)) ])) : vue.createCommentVNode("", true), _cache[136] || (_cache[136] = vue.createElementVNode("div", {
           class: "sep"
-        }, null, -1)), vue.createElementVNode("div", _hoisted_144, [ _cache[122] || (_cache[122] = vue.createElementVNode("div", {
+        }, null, -1)), vue.createElementVNode("div", _hoisted_146, [ _cache[126] || (_cache[126] = vue.createElementVNode("div", {
           class: "gh2"
-        }, "\u66f4\u65b0", -1)), vue.createElementVNode("div", _hoisted_145, [ vue.createElementVNode("button", {
+        }, "\u66f4\u65b0", -1)), vue.createElementVNode("div", _hoisted_147, [ vue.createElementVNode("button", {
           class: vue.normalizeClass([ "switch", {
             off: !settings.checkUpdate
           } ]),
           onClick: _cache[14] || (_cache[14] = (...args) => vue.unref(toggleCheckUpdate) && vue.unref(toggleCheckUpdate)(...args)),
           "aria-label": "\u68c0\u6d4b\u66f4\u65b0\u5f00\u5173"
-        }, [ ..._cache[120] || (_cache[120] = [ vue.createElementVNode("i", null, null, -1) ]) ], 2), _cache[121] || (_cache[121] = vue.createElementVNode("span", {
-          class: "lbl",
-          style: {
-            flex: "1"
-          }
-        }, "\u68c0\u6d4b\u66f4\u65b0", -1)) ]), _cache[123] || (_cache[123] = vue.createElementVNode("div", {
-          class: "cap-mute"
-        }, "\u6253\u5f00\u9875\u9762\u65f6\u68c0\u6d4b\u662f\u5426\u6709\u65b0\u7248\u672c\uff0c\u6bcf\u5929\u6700\u591a\u4e00\u6b21", -1)) ]), _cache[133] || (_cache[133] = vue.createElementVNode("div", {
-          class: "sep"
-        }, null, -1)), vue.createElementVNode("div", _hoisted_146, [ _cache[126] || (_cache[126] = vue.createElementVNode("div", {
-          class: "gh2"
-        }, "\u9690\u79c1", -1)), vue.createElementVNode("div", _hoisted_147, [ vue.createElementVNode("button", {
-          class: vue.normalizeClass([ "switch", {
-            off: !settings.reportUsage
-          } ]),
-          onClick: toggleReport,
-          "aria-label": "\u4e0a\u62a5\u4f7f\u7528\u7edf\u8ba1\u5f00\u5173"
         }, [ ..._cache[124] || (_cache[124] = [ vue.createElementVNode("i", null, null, -1) ]) ], 2), _cache[125] || (_cache[125] = vue.createElementVNode("span", {
           class: "lbl",
           style: {
             flex: "1"
           }
-        }, "\u4e0a\u62a5\u4f7f\u7528\u7edf\u8ba1", -1)) ]), _cache[127] || (_cache[127] = vue.createElementVNode("div", {
+        }, "\u68c0\u6d4b\u66f4\u65b0", -1)) ]), _cache[127] || (_cache[127] = vue.createElementVNode("div", {
           class: "cap-mute"
-        }, "\u53ea\u53d1\u4e09\u7c7b\u7ed3\u5c40\u8ba1\u6570\uff1a\u81ea\u52a8\u63d0\u4ea4\u3001\u8bfe\u7a0b\u5b66\u4e60\u505c\u6b62\u539f\u56e0\u3001AI \u8865\u7b54\uff1b\u547d\u4e2d\u6bd4\u4f8b\u53ea\u53d1\u6863\u4f4d\u3002", -1)), _cache[128] || (_cache[128] = vue.createElementVNode("div", {
-          class: "cap-mute"
-        }, "\u53e6\u5e26\u4e00\u4e2a\u968f\u673a\u5b89\u88c5\u6807\u8bc6\u3001\u5e73\u53f0\u540d\u548c\u7248\u672c\u53f7\uff1b\u4e0d\u542b\u9898\u9762\u4e0e\u7b54\u6848\u3002", -1)) ]), _cache[134] || (_cache[134] = vue.createElementVNode("div", {
+        }, "\u6253\u5f00\u9875\u9762\u65f6\u68c0\u6d4b\u662f\u5426\u6709\u65b0\u7248\u672c\uff0c\u6bcf\u5929\u6700\u591a\u4e00\u6b21", -1)) ]), _cache[137] || (_cache[137] = vue.createElementVNode("div", {
           class: "sep"
-        }, null, -1)), vue.createElementVNode("div", _hoisted_148, [ _cache[131] || (_cache[131] = vue.createElementVNode("div", {
+        }, null, -1)), vue.createElementVNode("div", _hoisted_148, [ _cache[130] || (_cache[130] = vue.createElementVNode("div", {
           class: "gh2"
-        }, "\u6570\u636e\u4e0e\u66f4\u65b0", -1)), vue.createElementVNode("div", _hoisted_149, [ vue.createElementVNode("div", null, [ _cache[129] || (_cache[129] = vue.createElementVNode("div", {
+        }, "\u9690\u79c1", -1)), vue.createElementVNode("div", _hoisted_149, [ vue.createElementVNode("button", {
+          class: vue.normalizeClass([ "switch", {
+            off: !settings.reportUsage
+          } ]),
+          onClick: toggleReport,
+          "aria-label": "\u4e0a\u62a5\u4f7f\u7528\u7edf\u8ba1\u5f00\u5173"
+        }, [ ..._cache[128] || (_cache[128] = [ vue.createElementVNode("i", null, null, -1) ]) ], 2), _cache[129] || (_cache[129] = vue.createElementVNode("span", {
+          class: "lbl",
+          style: {
+            flex: "1"
+          }
+        }, "\u4e0a\u62a5\u4f7f\u7528\u7edf\u8ba1", -1)) ]), _cache[131] || (_cache[131] = vue.createElementVNode("div", {
+          class: "cap-mute"
+        }, "\u53ea\u53d1\u4e09\u7c7b\u7ed3\u5c40\u8ba1\u6570\uff1a\u81ea\u52a8\u63d0\u4ea4\u3001\u8bfe\u7a0b\u5b66\u4e60\u505c\u6b62\u539f\u56e0\u3001AI \u8865\u7b54\uff1b\u547d\u4e2d\u6bd4\u4f8b\u53ea\u53d1\u6863\u4f4d\u3002", -1)), _cache[132] || (_cache[132] = vue.createElementVNode("div", {
+          class: "cap-mute"
+        }, "\u53e6\u5e26\u4e00\u4e2a\u968f\u673a\u5b89\u88c5\u6807\u8bc6\u3001\u5e73\u53f0\u540d\u548c\u7248\u672c\u53f7\uff1b\u4e0d\u542b\u9898\u9762\u4e0e\u7b54\u6848\u3002", -1)) ]), _cache[138] || (_cache[138] = vue.createElementVNode("div", {
+          class: "sep"
+        }, null, -1)), vue.createElementVNode("div", _hoisted_150, [ _cache[135] || (_cache[135] = vue.createElementVNode("div", {
+          class: "gh2"
+        }, "\u6570\u636e\u4e0e\u66f4\u65b0", -1)), vue.createElementVNode("div", _hoisted_151, [ vue.createElementVNode("div", null, [ _cache[133] || (_cache[133] = vue.createElementVNode("div", {
           class: "lbl"
-        }, "\u672c\u5730\u7b54\u6848\u7f13\u5b58", -1)), vue.createElementVNode("div", _hoisted_150, "\u5df2\u6536\u5f55 " + vue.toDisplayString(localCacheCount.value) + " \u9898 \xb7 \u53ea\u5b58\u4f60\u505a\u8fc7\u5e76\u51fa\u5206\u7684\u9898\u76ee \xb7 \u547d\u4e2d\u4e0d\u6263\u5206\u3001\u4e0d\u8054\u7f51", 1) ]), vue.createElementVNode("button", {
+        }, "\u672c\u5730\u7b54\u6848\u7f13\u5b58", -1)), vue.createElementVNode("div", _hoisted_152, "\u5df2\u6536\u5f55 " + vue.toDisplayString(localCacheCount.value) + " \u9898 \xb7 \u53ea\u5b58\u4f60\u505a\u8fc7\u5e76\u51fa\u5206\u7684\u9898\u76ee \xb7 \u547d\u4e2d\u4e0d\u6263\u5206\u3001\u4e0d\u8054\u7f51", 1) ]), vue.createElementVNode("button", {
           class: "btn ghost sm",
           onClick: _cache[15] || (_cache[15] = $event => systemSub.value = "cache")
-        }, "\u7ba1\u7406") ]), cachePersistFailed.value ? (vue.openBlock(), vue.createElementBlock("div", _hoisted_151, "\u5b58\u4e0d\u4e0b\u4e86 \xb7 \u672c\u673a\u5b58\u50a8\u5199\u5165\u88ab\u62d2\uff0c\u6700\u8fd1\u7684\u6536\u5f55\u6ca1\u6709\u843d\u76d8\u3002\u5230\u7f13\u5b58\u9875\u5bfc\u51fa\u5907\u4efd\u5e76\u6e05\u7406\u3002")) : cacheOverWarn.value ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_152, "\u5df2\u8d85\u51fa\u5efa\u8bae\u5bb9\u91cf " + vue.toDisplayString(vue.unref(CACHE_WARN_ENTRIES)) + " \u9898 \xb7 \u4e0d\u4f1a\u81ea\u52a8\u5220\u9664\u8bb0\u5f55\uff0c\u5efa\u8bae\u5bfc\u51fa\u5907\u4efd\u540e\u6e05\u7406\u3002", 1)) : vue.createCommentVNode("", true), vue.createElementVNode("div", _hoisted_153, [ _cache[130] || (_cache[130] = vue.createElementVNode("div", null, [ vue.createElementVNode("div", {
+        }, "\u7ba1\u7406") ]), cachePersistFailed.value ? (vue.openBlock(), vue.createElementBlock("div", _hoisted_153, "\u5b58\u4e0d\u4e0b\u4e86 \xb7 \u672c\u673a\u5b58\u50a8\u5199\u5165\u88ab\u62d2\uff0c\u6700\u8fd1\u7684\u6536\u5f55\u6ca1\u6709\u843d\u76d8\u3002\u5230\u7f13\u5b58\u9875\u5bfc\u51fa\u5907\u4efd\u5e76\u6e05\u7406\u3002")) : cacheOverWarn.value ? (vue.openBlock(), 
+        vue.createElementBlock("div", _hoisted_154, "\u5df2\u8d85\u51fa\u5efa\u8bae\u5bb9\u91cf " + vue.toDisplayString(vue.unref(CACHE_WARN_ENTRIES)) + " \u9898 \xb7 \u4e0d\u4f1a\u81ea\u52a8\u5220\u9664\u8bb0\u5f55\uff0c\u5efa\u8bae\u5bfc\u51fa\u5907\u4efd\u540e\u6e05\u7406\u3002", 1)) : vue.createCommentVNode("", true), vue.createElementVNode("div", _hoisted_155, [ _cache[134] || (_cache[134] = vue.createElementVNode("div", null, [ vue.createElementVNode("div", {
           class: "lbl"
         }, "\u89c4\u5219\u66f4\u65b0"), vue.createElementVNode("div", {
           class: "cap-mute"
@@ -19870,51 +20467,51 @@
           class: "btn ghost sm",
           disabled: busy.value || ruleUpdating.value,
           onClick: updateRules
-        }, vue.toDisplayString(ruleUpdating.value ? "\u68c0\u67e5\u4e2d\u2026" : "\u68c0\u67e5\u66f4\u65b0"), 9, _hoisted_154) ]), ruleUpdateNote.value ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_155, vue.toDisplayString(ruleUpdateNote.value), 1)) : vue.createCommentVNode("", true) ]) ], 64)) : tab.value === "system" && systemSub.value === "ai" ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_156, [ _cache[162] || (_cache[162] = vue.createElementVNode("div", {
+        }, vue.toDisplayString(ruleUpdating.value ? "\u68c0\u67e5\u4e2d\u2026" : "\u68c0\u67e5\u66f4\u65b0"), 9, _hoisted_156) ]), ruleUpdateNote.value ? (vue.openBlock(), 
+        vue.createElementBlock("div", _hoisted_157, vue.toDisplayString(ruleUpdateNote.value), 1)) : vue.createCommentVNode("", true) ]) ], 64)) : tab.value === "system" && systemSub.value === "ai" ? (vue.openBlock(), 
+        vue.createElementBlock("div", _hoisted_158, [ _cache[166] || (_cache[166] = vue.createElementVNode("div", {
           class: "gh2"
-        }, "AI \u8865\u7b54", -1)), vue.createElementVNode("div", _hoisted_157, [ _cache[136] || (_cache[136] = vue.createElementVNode("span", {
+        }, "AI \u8865\u7b54", -1)), vue.createElementVNode("div", _hoisted_159, [ _cache[140] || (_cache[140] = vue.createElementVNode("span", {
           class: "lbl"
         }, "\u4f7f\u7528\u65b9\u5f0f", -1)), vue.createElementVNode("select", {
           class: "sel",
           "aria-label": "AI \u4f7f\u7528\u65b9\u5f0f",
           value: aiUsageMode.value,
           onChange: _cache[16] || (_cache[16] = $event => changeAiUsage($event.target.value))
-        }, [ ..._cache[135] || (_cache[135] = [ vue.createElementVNode("option", {
+        }, [ ..._cache[139] || (_cache[139] = [ vue.createElementVNode("option", {
           value: "off"
         }, "\u5173\u95ed", -1), vue.createElementVNode("option", {
           value: "manual"
         }, "\u4ec5\u624b\u52a8", -1), vue.createElementVNode("option", {
           value: "auto"
-        }, "\u81ea\u52a8\u8865\u7b54", -1) ]) ], 40, _hoisted_158) ]), vue.createElementVNode("div", _hoisted_159, vue.toDisplayString(aiUsageMode.value === "auto" ? "\u9898\u5e93\u672a\u547d\u4e2d\u65f6\u81ea\u52a8\u8865\u7b54\uff0c\u6309\u63d0\u4ea4\u8bbe\u7f6e\u6682\u5b58\u6216\u63d0\u4ea4\u3002" : aiUsageMode.value === "manual" ? "\u4ec5\u624b\u52a8\u8c03\u7528\uff0c\u56de\u586b\u540e\u6682\u5b58\u3002" : "AI \u7b54\u9898\u5df2\u5173\u95ed\u3002"), 1), _cache[163] || (_cache[163] = vue.createElementVNode("div", {
+        }, "\u81ea\u52a8\u8865\u7b54", -1) ]) ], 40, _hoisted_160) ]), vue.createElementVNode("div", _hoisted_161, vue.toDisplayString(aiUsageMode.value === "auto" ? "\u9898\u5e93\u672a\u547d\u4e2d\u65f6\u81ea\u52a8\u8865\u7b54\uff0c\u6309\u63d0\u4ea4\u8bbe\u7f6e\u6682\u5b58\u6216\u63d0\u4ea4\u3002" : aiUsageMode.value === "manual" ? "\u4ec5\u624b\u52a8\u8c03\u7528\uff0c\u56de\u586b\u540e\u6682\u5b58\u3002" : "AI \u7b54\u9898\u5df2\u5173\u95ed\u3002"), 1), _cache[167] || (_cache[167] = vue.createElementVNode("div", {
           class: "cap-mute"
         }, "\u4f7f\u7528\u81ea\u5907 AI \u670d\u52a1\u5546\u6216\u672c\u673a\u7f51\u5173\u8865\u7b54\uff0c\u9898\u76ee\u4f1a\u4ea4\u7ed9\u6240\u9009\u6a21\u578b\u670d\u52a1\uff1b\u6ca1\u79ef\u5206\u4e5f\u80fd\u7528\u3002", -1)), !aiLocal.value ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_160, "Key \u4e0e\u9898\u76ee\u7ecf\u7231\u95ee\u7b54\u540e\u7aef\u8f6c\u53d1\u7ed9\u670d\u52a1\u5546\uff0c\u6d4f\u89c8\u5668\u4e0d\u76f4\u8fde\uff1b\u540e\u7aef\u53ea\u7528\u5b83\u53d1\u8fd9\u4e00\u6b21\u8bf7\u6c42\uff0c\u4e0d\u4fdd\u5b58\u3001\u4e0d\u8bb0\u65e5\u5fd7\u3002")) : (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_161, "\u9898\u76ee\u76f4\u63a5\u53d1\u9001\u81f3\u672c\u673a\u7f51\u5173\uff0c\u4e0d\u7ecf\u8fc7\u7231\u95ee\u7b54\u540e\u7aef\uff1b\u7f51\u5173\u4ecd\u53ef\u80fd\u8f6c\u53d1\u81f3\u4e91\u7aef\u6a21\u578b\u548c\u641c\u7d22\u670d\u52a1\u3002")), vue.createElementVNode("div", _hoisted_162, [ _cache[138] || (_cache[138] = vue.createElementVNode("span", {
+        vue.createElementBlock("div", _hoisted_162, "Key \u4e0e\u9898\u76ee\u7ecf\u7231\u95ee\u7b54\u540e\u7aef\u8f6c\u53d1\u7ed9\u670d\u52a1\u5546\uff0c\u6d4f\u89c8\u5668\u4e0d\u76f4\u8fde\uff1b\u540e\u7aef\u53ea\u7528\u5b83\u53d1\u8fd9\u4e00\u6b21\u8bf7\u6c42\uff0c\u4e0d\u4fdd\u5b58\u3001\u4e0d\u8bb0\u65e5\u5fd7\u3002")) : (vue.openBlock(), 
+        vue.createElementBlock("div", _hoisted_163, "\u9898\u76ee\u76f4\u63a5\u53d1\u9001\u81f3\u672c\u673a\u7f51\u5173\uff0c\u4e0d\u7ecf\u8fc7\u7231\u95ee\u7b54\u540e\u7aef\uff1b\u7f51\u5173\u4ecd\u53ef\u80fd\u8f6c\u53d1\u81f3\u4e91\u7aef\u6a21\u578b\u548c\u641c\u7d22\u670d\u52a1\u3002")), vue.createElementVNode("div", _hoisted_164, [ _cache[142] || (_cache[142] = vue.createElementVNode("span", {
           class: "lbl"
         }, "\u8fde\u63a5\u65b9\u5f0f", -1)), vue.createElementVNode("select", {
           class: "sel",
           "aria-label": "AI \u8fde\u63a5\u65b9\u5f0f",
           value: settings.ai.mode || "cloud",
           onChange: _cache[17] || (_cache[17] = $event => changeAiMode($event.target.value))
-        }, [ ..._cache[137] || (_cache[137] = [ vue.createElementVNode("option", {
+        }, [ ..._cache[141] || (_cache[141] = [ vue.createElementVNode("option", {
           value: "cloud"
         }, "\u4e91\u7aef\u670d\u52a1\u5546", -1), vue.createElementVNode("option", {
           value: "local"
-        }, "\u672c\u5730\u7f51\u5173", -1) ]) ], 40, _hoisted_163) ]), aiLocal.value ? (vue.openBlock(), 
+        }, "\u672c\u5730\u7f51\u5173", -1) ]) ], 40, _hoisted_165) ]), aiLocal.value ? (vue.openBlock(), 
         vue.createElementBlock(vue.Fragment, {
           key: 2
-        }, [ vue.createElementVNode("div", _hoisted_164, [ vue.createElementVNode("input", {
+        }, [ vue.createElementVNode("div", _hoisted_166, [ vue.createElementVNode("input", {
           class: "in",
           "aria-label": "\u672c\u673a\u7f51\u5173\u5730\u5740",
           maxlength: "512",
           value: settings.ai.gatewayUrl || vue.unref(DEFAULT_GATEWAY_URL),
           onChange: _cache[18] || (_cache[18] = $event => changeGatewayUrl($event.target.value))
-        }, null, 40, _hoisted_165) ]), !vue.unref(normalizeGatewayUrl)(settings.ai.gatewayUrl || vue.unref(DEFAULT_GATEWAY_URL)) ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_166, "\u5730\u5740\u4ec5\u652f\u6301 localhost \u6216 127.0.0.1 \u7684 /v1 \u63a5\u53e3\u3002")) : vue.createCommentVNode("", true), vue.createElementVNode("details", null, [ _cache[141] || (_cache[141] = vue.createElementVNode("summary", {
+        }, null, 40, _hoisted_167) ]), !vue.unref(normalizeGatewayUrl)(settings.ai.gatewayUrl || vue.unref(DEFAULT_GATEWAY_URL)) ? (vue.openBlock(), 
+        vue.createElementBlock("div", _hoisted_168, "\u5730\u5740\u4ec5\u652f\u6301 localhost \u6216 127.0.0.1 \u7684 /v1 \u63a5\u53e3\u3002")) : vue.createCommentVNode("", true), vue.createElementVNode("details", null, [ _cache[145] || (_cache[145] = vue.createElementVNode("summary", {
           class: "cap-mute"
-        }, "\u9ad8\u7ea7\u8fde\u63a5\u8bbe\u7f6e", -1)), vue.createElementVNode("div", _hoisted_167, [ _cache[140] || (_cache[140] = vue.createElementVNode("span", {
+        }, "\u9ad8\u7ea7\u8fde\u63a5\u8bbe\u7f6e", -1)), vue.createElementVNode("div", _hoisted_169, [ _cache[144] || (_cache[144] = vue.createElementVNode("span", {
           class: "lbl"
         }, "\u63a5\u53e3", -1)), vue.createElementVNode("select", {
           class: "sel",
@@ -19926,15 +20523,15 @@
             aiProbeNote.value = "";
             persist();
           })
-        }, [ ..._cache[139] || (_cache[139] = [ vue.createElementVNode("option", {
+        }, [ ..._cache[143] || (_cache[143] = [ vue.createElementVNode("option", {
           value: "anthropic-messages"
         }, "Claude \u517c\u5bb9 \xb7 Magpie \u63a8\u8350", -1), vue.createElementVNode("option", {
           value: "openai-compatible"
-        }, "OpenAI \u517c\u5bb9", -1) ]) ], 40, _hoisted_168) ]) ]), vue.createElementVNode("div", _hoisted_169, [ vue.createElementVNode("button", {
+        }, "OpenAI \u517c\u5bb9", -1) ]) ], 40, _hoisted_170) ]) ]), vue.createElementVNode("div", _hoisted_171, [ vue.createElementVNode("button", {
           class: "btn ghost sm",
           disabled: aiModelLoading.value || !vue.unref(normalizeGatewayUrl)(settings.ai.gatewayUrl || vue.unref(DEFAULT_GATEWAY_URL)),
           onClick: loadGatewayModels
-        }, vue.toDisplayString(aiModelLoading.value ? "\u8bfb\u53d6\u4e2d\u2026" : "\u8bfb\u53d6\u6a21\u578b"), 9, _hoisted_170) ]), vue.createElementVNode("div", _hoisted_171, [ _cache[143] || (_cache[143] = vue.createElementVNode("span", {
+        }, vue.toDisplayString(aiModelLoading.value ? "\u8bfb\u53d6\u4e2d\u2026" : "\u8bfb\u53d6\u6a21\u578b"), 9, _hoisted_172) ]), vue.createElementVNode("div", _hoisted_173, [ _cache[147] || (_cache[147] = vue.createElementVNode("span", {
           class: "lbl"
         }, "\u6a21\u578b", -1)), aiGatewayModels.value.length ? (vue.openBlock(), vue.createElementBlock("select", {
           key: 0,
@@ -19947,13 +20544,13 @@
             rememberAiModel();
             persist();
           })
-        }, [ _cache[142] || (_cache[142] = vue.createElementVNode("option", {
+        }, [ _cache[146] || (_cache[146] = vue.createElementVNode("option", {
           value: ""
         }, "\u9009\u62e9\u6a21\u578b", -1)), (vue.openBlock(true), vue.createElementBlock(vue.Fragment, null, vue.renderList(aiModelOptions.value, model => (vue.openBlock(), 
         vue.createElementBlock("option", {
           key: model.id,
           value: model.id
-        }, vue.toDisplayString(model.label), 9, _hoisted_173))), 128)) ], 40, _hoisted_172)) : vue.withDirectives((vue.openBlock(), 
+        }, vue.toDisplayString(model.label), 9, _hoisted_175))), 128)) ], 40, _hoisted_174)) : vue.withDirectives((vue.openBlock(), 
         vue.createElementBlock("input", {
           key: 1,
           class: "in",
@@ -19965,50 +20562,50 @@
             aiProbeNote.value = "";
             persist();
           })
-        }, null, 544)), [ [ vue.vModelText, settings.ai.gatewayModelId ] ]) ]), _cache[144] || (_cache[144] = vue.createElementVNode("div", {
+        }, null, 544)), [ [ vue.vModelText, settings.ai.gatewayModelId ] ]) ]), _cache[148] || (_cache[148] = vue.createElementVNode("div", {
           class: "cap-mute"
         }, "Magpie \u9ed8\u8ba4\u5730\u5740\u5df2\u586b\u597d\u3002\u540c\u673a\u901a\u5e38\u65e0\u9700\u5bc6\u94a5\uff1b\u6709\u9274\u6743\u65f6\u586b\u5199\u7f51\u5173\u5bc6\u94a5\uff0c\u52ff\u586b\u5199\u4e91\u7aef\u670d\u52a1\u5546 Key\u3002", -1)) ], 64)) : (vue.openBlock(), 
         vue.createElementBlock(vue.Fragment, {
           key: 3
-        }, [ vue.createElementVNode("div", _hoisted_174, [ _cache[146] || (_cache[146] = vue.createElementVNode("span", {
+        }, [ vue.createElementVNode("div", _hoisted_176, [ _cache[150] || (_cache[150] = vue.createElementVNode("span", {
           class: "lbl"
         }, "\u670d\u52a1\u5546", -1)), vue.createElementVNode("select", {
           class: "sel",
           value: settings.ai.channelId,
           "aria-label": "AI \u670d\u52a1\u5546",
           onChange: _cache[23] || (_cache[23] = $event => onAiChannelChange($event.target.value))
-        }, [ _cache[145] || (_cache[145] = vue.createElementVNode("option", {
+        }, [ _cache[149] || (_cache[149] = vue.createElementVNode("option", {
           value: ""
         }, "\u9009\u62e9\u670d\u52a1\u5546", -1)), vue.createElementVNode("option", {
           value: vue.unref(protocol.AI_CUSTOM_CHANNEL_ID)
-        }, "\u81ea\u5b9a\u4e49 API \xb7 OpenAI \u517c\u5bb9", 8, _hoisted_176), (vue.openBlock(true), 
+        }, "\u81ea\u5b9a\u4e49 API \xb7 OpenAI \u517c\u5bb9", 8, _hoisted_178), (vue.openBlock(true), 
         vue.createElementBlock(vue.Fragment, null, vue.renderList(aiChannelOptions.value, c => (vue.openBlock(), 
         vue.createElementBlock("option", {
           key: c.id,
           value: c.id
-        }, vue.toDisplayString(c.name) + vue.toDisplayString(c.recommended ? " \xb7 \u63a8\u8350" : ""), 9, _hoisted_177))), 128)) ], 40, _hoisted_175) ]), aiIsCustom.value ? (vue.openBlock(), 
+        }, vue.toDisplayString(c.name) + vue.toDisplayString(c.recommended ? " \xb7 \u63a8\u8350" : ""), 9, _hoisted_179))), 128)) ], 40, _hoisted_177) ]), aiIsCustom.value ? (vue.openBlock(), 
         vue.createElementBlock(vue.Fragment, {
           key: 0
-        }, [ vue.createElementVNode("div", _hoisted_178, [ _cache[147] || (_cache[147] = vue.createElementVNode("span", {
+        }, [ vue.createElementVNode("div", _hoisted_180, [ _cache[151] || (_cache[151] = vue.createElementVNode("span", {
           class: "lbl"
         }, "API \u5730\u5740", -1)), vue.withDirectives(vue.createElementVNode("input", {
           class: "in",
           "onUpdate:modelValue": _cache[24] || (_cache[24] = $event => aiBaseUrlDraft.value = $event),
           "aria-label": "\u81ea\u5b9a\u4e49 API \u5730\u5740",
           placeholder: "https://api.example.com/v1"
-        }, null, 512), [ [ vue.vModelText, aiBaseUrlDraft.value ] ]) ]), _cache[149] || (_cache[149] = vue.createElementVNode("div", {
+        }, null, 512), [ [ vue.vModelText, aiBaseUrlDraft.value ] ]) ]), _cache[153] || (_cache[153] = vue.createElementVNode("div", {
           class: "cap-mute"
-        }, "\u586b\u5199\u516c\u7f51 HTTPS Base URL\uff0c\u4e0d\u542b /chat/completions\u3002\u4ec5\u652f\u6301 OpenAI Chat Completions\u3002", -1)), vue.createElementVNode("div", _hoisted_179, [ _cache[148] || (_cache[148] = vue.createElementVNode("span", {
+        }, "\u586b\u5199\u516c\u7f51 HTTPS Base URL\uff0c\u4e0d\u542b /chat/completions\u3002\u4ec5\u652f\u6301 OpenAI Chat Completions\u3002", -1)), vue.createElementVNode("div", _hoisted_181, [ _cache[152] || (_cache[152] = vue.createElementVNode("span", {
           class: "lbl"
         }, "\u6a21\u578b\u540d\u79f0", -1)), vue.withDirectives(vue.createElementVNode("input", {
           class: "in",
           "onUpdate:modelValue": _cache[25] || (_cache[25] = $event => aiModelDraft.value = $event),
           "aria-label": "\u81ea\u5b9a\u4e49 AI \u6a21\u578b",
           placeholder: "\u670d\u52a1\u5546\u63d0\u4f9b\u7684\u6a21\u578b ID"
-        }, null, 512), [ [ vue.vModelText, aiModelDraft.value ] ]) ]), _cache[150] || (_cache[150] = vue.createElementVNode("div", {
+        }, null, 512), [ [ vue.vModelText, aiModelDraft.value ] ]) ]), _cache[154] || (_cache[154] = vue.createElementVNode("div", {
           class: "cap-mute"
         }, "\u66f4\u6362\u5730\u5740\u9700\u91cd\u65b0\u586b\u5199 Key\u3002\u914d\u7f6e\u4fdd\u5b58\u5728\u672c\u673a\uff0c\u4f7f\u7528\u65f6 Key \u548c\u9898\u76ee\u5c06\u8f6c\u53d1\u5230\u6b64\u5730\u5740\u3002", -1)) ], 64)) : vue.createCommentVNode("", true), aiSelectedChannel.value && !aiIsCustom.value ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_180, [ _cache[151] || (_cache[151] = vue.createElementVNode("span", {
+        vue.createElementBlock("div", _hoisted_182, [ _cache[155] || (_cache[155] = vue.createElementVNode("span", {
           class: "lbl"
         }, "\u6a21\u578b", -1)), vue.createElementVNode("select", {
           class: "sel",
@@ -20019,12 +20616,12 @@
         vue.createElementBlock("option", {
           key: m.id,
           value: m.id
-        }, vue.toDisplayString(m.label ?? m.id), 9, _hoisted_182))), 128)) ], 40, _hoisted_181) ])) : vue.createCommentVNode("", true), aiSelectedChannel.value ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_183, [ vue.createTextVNode(vue.toDisplayString(aiSelectedChannel.value.keyHelp) + " ", 1), vue.createElementVNode("a", {
+        }, vue.toDisplayString(m.label ?? m.id), 9, _hoisted_184))), 128)) ], 40, _hoisted_183) ])) : vue.createCommentVNode("", true), aiSelectedChannel.value ? (vue.openBlock(), 
+        vue.createElementBlock("div", _hoisted_185, [ vue.createTextVNode(vue.toDisplayString(aiSelectedChannel.value.keyHelp) + " ", 1), vue.createElementVNode("a", {
           href: aiSelectedChannel.value.signupUrl,
           target: "_blank",
           rel: "noopener noreferrer"
-        }, "\u83b7\u53d6 Key", 8, _hoisted_184) ])) : vue.createCommentVNode("", true) ], 64)), vue.createElementVNode("div", _hoisted_185, [ vue.withDirectives(vue.createElementVNode("input", {
+        }, "\u83b7\u53d6 Key", 8, _hoisted_186) ])) : vue.createCommentVNode("", true) ], 64)), vue.createElementVNode("div", _hoisted_187, [ vue.withDirectives(vue.createElementVNode("input", {
           class: "in",
           "aria-label": "\u7b5b\u9009 AI \u6a21\u578b",
           placeholder: "\u6309\u6a21\u578b\u540d\u79f0\u6216 ID \u7b5b\u9009",
@@ -20033,7 +20630,7 @@
           class: "btn ghost sm",
           disabled: !aiSelectedModelId.value,
           onClick: toggleAiFavorite
-        }, vue.toDisplayString(aiSelectedFavorite.value ? "\u53d6\u6d88\u6536\u85cf" : "\u6536\u85cf\u6a21\u578b"), 9, _hoisted_186) ]), vue.createElementVNode("div", _hoisted_187, vue.toDisplayString(aiImageDeclared.value) + " \xb7 \u56fe\u7247\u6d4b\u8bd5\uff1a" + vue.toDisplayString(aiImageCheckedAt.value ? `\u901a\u8fc7 ${new Date(aiImageCheckedAt.value).toLocaleTimeString()}` : "\u672a\u6d4b\u8bd5") + "\u3002", 1), vue.createElementVNode("div", _hoisted_188, [ vue.createElementVNode("button", {
+        }, vue.toDisplayString(aiSelectedFavorite.value ? "\u53d6\u6d88\u6536\u85cf" : "\u6536\u85cf\u6a21\u578b"), 9, _hoisted_188) ]), vue.createElementVNode("div", _hoisted_189, vue.toDisplayString(aiImageDeclared.value) + " \xb7 \u56fe\u7247\u6d4b\u8bd5\uff1a" + vue.toDisplayString(aiImageCheckedAt.value ? `\u901a\u8fc7 ${new Date(aiImageCheckedAt.value).toLocaleTimeString()}` : "\u672a\u6d4b\u8bd5") + "\u3002", 1), vue.createElementVNode("div", _hoisted_190, [ vue.createElementVNode("button", {
           class: vue.normalizeClass([ "switch", {
             off: !settings.ai.imageAuto
           } ]),
@@ -20043,37 +20640,37 @@
             settings.ai.imageAuto = !settings.ai.imageAuto;
             persist();
           })
-        }, [ ..._cache[152] || (_cache[152] = [ vue.createElementVNode("i", null, null, -1) ]) ], 10, _hoisted_189), _cache[153] || (_cache[153] = vue.createElementVNode("span", {
+        }, [ ..._cache[156] || (_cache[156] = [ vue.createElementVNode("i", null, null, -1) ]) ], 10, _hoisted_191), _cache[157] || (_cache[157] = vue.createElementVNode("span", {
           class: "lbl",
           style: {
             flex: "1"
           }
-        }, "\u5141\u8bb8\u6279\u91cf\u548c\u81ea\u52a8\u5904\u7406\u56fe\u7247\u9898", -1)) ]), _cache[164] || (_cache[164] = vue.createElementVNode("div", {
+        }, "\u5141\u8bb8\u6279\u91cf\u548c\u81ea\u52a8\u5904\u7406\u56fe\u7247\u9898", -1)) ]), _cache[168] || (_cache[168] = vue.createElementVNode("div", {
           class: "cap-mute"
-        }, "\u5f53\u524d\u9875\u9762\u6d4b\u8bd5\u901a\u8fc7\u540e\u53ef\u5f00\u542f\uff0c\u53ef\u80fd\u589e\u52a0\u6a21\u578b\u8d39\u7528\u3002", -1)), _cache[165] || (_cache[165] = vue.createElementVNode("details", {
+        }, "\u5f53\u524d\u9875\u9762\u6d4b\u8bd5\u901a\u8fc7\u540e\u53ef\u5f00\u542f\uff0c\u53ef\u80fd\u589e\u52a0\u6a21\u578b\u8d39\u7528\u3002", -1)), _cache[169] || (_cache[169] = vue.createElementVNode("details", {
           class: "cap-mute"
-        }, [ vue.createElementVNode("summary", null, "\u56fe\u7247\u4efb\u52a1\u65f6\u9650"), vue.createElementVNode("div", null, "\u6bcf\u9898\u51c6\u5907\u4e0e\u8c03\u7528\u6700\u591a45\u79d2\uff0c\u6574\u8f6e\u6700\u591a5\u5206\u949f\uff1b\u505c\u6b62\u540e\u4fdd\u7559\u5df2\u586b\u7b54\u6848\uff0c\u7eed\u7b54\u53ea\u5904\u7406\u672a\u5b8c\u6210\u9898\u3002") ], -1)), vue.createElementVNode("div", _hoisted_190, "\u6a21\u578b\uff1a" + vue.toDisplayString(aiSelectedModelId.value ? "\u5df2\u9009\u62e9" : "\u5f85\u9009\u62e9") + " \xb7 \u7b54\u9898\u6d4b\u8bd5\uff1a" + vue.toDisplayString(aiConnectionCheckedAt.value ? `\u901a\u8fc7 ${new Date(aiConnectionCheckedAt.value).toLocaleTimeString()}` : "\u672a\u6d4b\u8bd5") + " \xb7 \u8054\u7f51\u6d4b\u8bd5\uff1a" + vue.toDisplayString(aiSearchCheckedAt.value ? `\u901a\u8fc7 ${new Date(aiSearchCheckedAt.value).toLocaleTimeString()}` : "\u672a\u6d4b\u8bd5"), 1), aiLocal.value || aiSelectedChannel.value ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_191, [ vue.createElementVNode("button", {
+        }, [ vue.createElementVNode("summary", null, "\u56fe\u7247\u4efb\u52a1\u65f6\u9650"), vue.createElementVNode("div", null, "\u6bcf\u9898\u51c6\u5907\u4e0e\u8c03\u7528\u6700\u591a45\u79d2\uff0c\u6574\u8f6e\u6700\u591a5\u5206\u949f\uff1b\u505c\u6b62\u540e\u4fdd\u7559\u5df2\u586b\u7b54\u6848\uff0c\u7eed\u7b54\u53ea\u5904\u7406\u672a\u5b8c\u6210\u9898\u3002") ], -1)), vue.createElementVNode("div", _hoisted_192, "\u6a21\u578b\uff1a" + vue.toDisplayString(aiSelectedModelId.value ? "\u5df2\u9009\u62e9" : "\u5f85\u9009\u62e9") + " \xb7 \u7b54\u9898\u6d4b\u8bd5\uff1a" + vue.toDisplayString(aiConnectionCheckedAt.value ? `\u901a\u8fc7 ${new Date(aiConnectionCheckedAt.value).toLocaleTimeString()}` : "\u672a\u6d4b\u8bd5") + " \xb7 \u8054\u7f51\u6d4b\u8bd5\uff1a" + vue.toDisplayString(aiSearchCheckedAt.value ? `\u901a\u8fc7 ${new Date(aiSearchCheckedAt.value).toLocaleTimeString()}` : "\u672a\u6d4b\u8bd5"), 1), aiLocal.value || aiSelectedChannel.value ? (vue.openBlock(), 
+        vue.createElementBlock("div", _hoisted_193, [ vue.createElementVNode("button", {
           class: vue.normalizeClass([ "switch", {
             off: settings.ai.webSearch !== "native"
           } ]),
           disabled: !aiSearchAvailable.value && settings.ai.webSearch !== "native",
           onClick: toggleAiSearch,
           "aria-label": "AI \u8054\u7f51\u641c\u7d22\u5f00\u5173"
-        }, [ ..._cache[154] || (_cache[154] = [ vue.createElementVNode("i", null, null, -1) ]) ], 10, _hoisted_192), _cache[155] || (_cache[155] = vue.createElementVNode("span", {
+        }, [ ..._cache[158] || (_cache[158] = [ vue.createElementVNode("i", null, null, -1) ]) ], 10, _hoisted_194), _cache[159] || (_cache[159] = vue.createElementVNode("span", {
           class: "lbl",
           style: {
             flex: "1"
           }
         }, "\u5141\u8bb8\u6a21\u578b\u8054\u7f51\u641c\u7d22", -1)) ])) : vue.createCommentVNode("", true), aiLocal.value || aiSelectedChannel.value ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_193, vue.toDisplayString(aiSearchAvailable.value ? "\u9ed8\u8ba4\u5173\u95ed\u3002\u5f00\u542f\u540e\u6309\u9700\u68c0\u7d22\uff0c\u9898\u76ee\u53ef\u80fd\u4ea4\u7ed9\u670d\u52a1\u5546\u7684\u641c\u7d22\u670d\u52a1\uff0c\u53ef\u80fd\u989d\u5916\u6536\u8d39\u3002" : "\u5f53\u524d\u6a21\u578b\u7684\u8054\u7f51\u63a5\u53e3\u5c1a\u672a\u63a5\u5165\uff0c\u53ef\u5173\u95ed\u8054\u7f51\u7ee7\u7eed\u8865\u7b54\u3002"), 1)) : vue.createCommentVNode("", true), vue.createElementVNode("div", _hoisted_194, [ vue.withDirectives(vue.createElementVNode("input", {
+        vue.createElementBlock("div", _hoisted_195, vue.toDisplayString(aiSearchAvailable.value ? "\u9ed8\u8ba4\u5173\u95ed\u3002\u5f00\u542f\u540e\u6309\u9700\u68c0\u7d22\uff0c\u9898\u76ee\u53ef\u80fd\u4ea4\u7ed9\u670d\u52a1\u5546\u7684\u641c\u7d22\u670d\u52a1\uff0c\u53ef\u80fd\u989d\u5916\u6536\u8d39\u3002" : "\u5f53\u524d\u6a21\u578b\u7684\u8054\u7f51\u63a5\u53e3\u5c1a\u672a\u63a5\u5165\uff0c\u53ef\u5173\u95ed\u8054\u7f51\u7ee7\u7eed\u8865\u7b54\u3002"), 1)) : vue.createCommentVNode("", true), vue.createElementVNode("div", _hoisted_196, [ vue.withDirectives(vue.createElementVNode("input", {
           class: "in",
           type: "password",
           "onUpdate:modelValue": _cache[29] || (_cache[29] = $event => aiCredentialDraft.value = $event),
           "aria-label": "AI Key",
           maxlength: "1024",
           placeholder: aiActiveHasCredential.value ? "\u5df2\u4fdd\u5b58 \xb7 \u8f93\u5165\u65b0\u503c\u53ef\u66ff\u6362" : aiLocal.value ? "\u7f51\u5173\u5bc6\u94a5\uff08\u540c\u673a\u53ef\u7559\u7a7a\uff09" : "\u7c98\u8d34 API Key"
-        }, null, 8, _hoisted_195), [ [ vue.vModelText, aiCredentialDraft.value ] ]), aiIsCustom.value ? (vue.openBlock(), 
+        }, null, 8, _hoisted_197), [ [ vue.vModelText, aiCredentialDraft.value ] ]), aiIsCustom.value ? (vue.openBlock(), 
         vue.createElementBlock("button", {
           key: 0,
           class: "btn ghost sm",
@@ -20083,85 +20680,84 @@
           class: "btn ghost sm",
           disabled: !aiCredentialDraft.value.trim(),
           onClick: saveAiCredential
-        }, "\u4fdd\u5b58", 8, _hoisted_196)), aiActiveHasCredential.value ? (vue.openBlock(), 
+        }, "\u4fdd\u5b58", 8, _hoisted_198)), aiActiveHasCredential.value ? (vue.openBlock(), 
         vue.createElementBlock("button", {
           key: 2,
           class: "btn ghost sm",
           onClick: removeAiCredential
         }, "\u5220\u9664")) : vue.createCommentVNode("", true) ]), aiCustomDirty.value ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_197, "\u914d\u7f6e\u5c1a\u672a\u4fdd\u5b58 \xb7 \u4fdd\u5b58\u540e\u624d\u80fd\u6d4b\u8bd5\u548c\u8865\u7b54\u3002")) : vue.createCommentVNode("", true), _cache[166] || (_cache[166] = vue.createElementVNode("div", {
+        vue.createElementBlock("div", _hoisted_199, "\u914d\u7f6e\u5c1a\u672a\u4fdd\u5b58 \xb7 \u4fdd\u5b58\u540e\u624d\u80fd\u6d4b\u8bd5\u548c\u8865\u7b54\u3002")) : vue.createCommentVNode("", true), _cache[170] || (_cache[170] = vue.createElementVNode("div", {
           class: "cap-mute"
-        }, "\u6d4b\u8bd5\u4f1a\u8c03\u7528\u6a21\u578b\uff0c\u8054\u7f51\u6d4b\u8bd5\u4f1a\u5c1d\u8bd5\u771f\u5b9e\u68c0\u7d22\uff0c\u53ef\u80fd\u4ea7\u751f\u670d\u52a1\u5546\u8d39\u7528\u3002", -1)), vue.createElementVNode("div", _hoisted_198, [ vue.createElementVNode("button", {
+        }, "\u6d4b\u8bd5\u4f1a\u8c03\u7528\u6a21\u578b\uff0c\u8054\u7f51\u6d4b\u8bd5\u4f1a\u5c1d\u8bd5\u771f\u5b9e\u68c0\u7d22\uff0c\u53ef\u80fd\u4ea7\u751f\u670d\u52a1\u5546\u8d39\u7528\u3002", -1)), vue.createElementVNode("div", _hoisted_200, [ vue.createElementVNode("button", {
           class: "btn ghost sm",
           disabled: aiProbing.value || !aiCanAnswer.value || !aiLocal.value && !settings.ai.modelId,
           onClick: probeAi
-        }, vue.toDisplayString(aiProbing.value ? "\u6d4b\u8bd5\u4e2d\u2026" : settings.ai.webSearch === "native" ? "\u6d4b\u8bd5\u8054\u7f51" : "\u6d4b\u8bd5\u8fde\u63a5"), 9, _hoisted_199), vue.createElementVNode("button", {
+        }, vue.toDisplayString(aiProbing.value ? "\u6d4b\u8bd5\u4e2d\u2026" : settings.ai.webSearch === "native" ? "\u6d4b\u8bd5\u8054\u7f51" : "\u6d4b\u8bd5\u8fde\u63a5"), 9, _hoisted_201), vue.createElementVNode("button", {
           class: "btn ghost sm",
           disabled: aiProbing.value || !aiCanAnswer.value,
           onClick: probeAiImage
-        }, "\u6d4b\u8bd5\u56fe\u7247", 8, _hoisted_200), vue.createElementVNode("span", _hoisted_201, vue.toDisplayString(aiProbeNote.value), 1) ]), vue.createElementVNode("div", _hoisted_202, [ vue.createElementVNode("button", {
+        }, "\u6d4b\u8bd5\u56fe\u7247", 8, _hoisted_202), vue.createElementVNode("span", _hoisted_203, vue.toDisplayString(aiProbeNote.value), 1) ]), vue.createElementVNode("div", _hoisted_204, [ vue.createElementVNode("button", {
           class: vue.normalizeClass([ "switch", {
             off: !settings.ai.countTowardSubmit
           } ]),
           onClick: toggleAiCount,
           "aria-label": "AI \u7b54\u6848\u8ba1\u5165\u81ea\u52a8\u63d0\u4ea4\u5f00\u5173"
-        }, [ ..._cache[156] || (_cache[156] = [ vue.createElementVNode("i", null, null, -1) ]) ], 2), _cache[157] || (_cache[157] = vue.createElementVNode("span", {
-          class: "lbl",
-          style: {
-            flex: "1"
-          }
-        }, "AI \u7b54\u6848\u8ba1\u5165\u81ea\u52a8\u63d0\u4ea4", -1)) ]), _cache[167] || (_cache[167] = vue.createElementVNode("div", {
-          class: "cap-mute"
-        }, "\u5173\u6389\u540e AI \u586b\u7684\u9898\u4e0d\u7b97\u53ef\u4fe1\u547d\u4e2d\uff0c\u53ea\u6682\u5b58\u4e0d\u63d0\u4ea4\u3002", -1)), vue.createElementVNode("div", _hoisted_203, [ vue.createElementVNode("button", {
-          class: vue.normalizeClass([ "switch", {
-            off: !aiCachePolicy.value.localCache
-          } ]),
-          onClick: toggleAiCache,
-          "aria-label": "AI \u7b54\u6848\u5b58\u5165\u7f13\u5b58\u5f00\u5173"
-        }, [ ..._cache[158] || (_cache[158] = [ vue.createElementVNode("i", null, null, -1) ]) ], 2), _cache[159] || (_cache[159] = vue.createElementVNode("span", {
-          class: "lbl",
-          style: {
-            flex: "1"
-          }
-        }, "\u4fdd\u5b58\u5230\u672c\u673a", -1)) ]), !aiLocal.value ? (vue.openBlock(), vue.createElementBlock("div", _hoisted_204, [ vue.createElementVNode("button", {
-          class: vue.normalizeClass([ "switch", {
-            off: !aiCachePolicy.value.shareCache
-          } ]),
-          "aria-label": "AI \u5171\u4eab\u7f13\u5b58\u5f00\u5173",
-          onClick: toggleAiShareCache
         }, [ ..._cache[160] || (_cache[160] = [ vue.createElementVNode("i", null, null, -1) ]) ], 2), _cache[161] || (_cache[161] = vue.createElementVNode("span", {
           class: "lbl",
           style: {
             flex: "1"
           }
-        }, "\u5141\u8bb8\u5199\u5165\u5171\u4eab\u7b54\u6848\u7f13\u5b58", -1)) ])) : vue.createCommentVNode("", true), !aiLocal.value ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_205, "\u5171\u4eab\u5f00\u542f\u540e\uff0c\u4e91\u7aef\u751f\u6210\u7684\u7b54\u6848\u53ef\u4f9b\u5176\u4ed6\u7528\u6237\u67e5\u8be2\uff0c\u4fdd\u7559 AI \u751f\u6210\u6807\u8bb0\u3002\u65e7\u7248\u7f13\u5b58\u9009\u62e9\u5df2\u6cbf\u7528\uff0c\u53ef\u5206\u522b\u8c03\u6574\u3002")) : vue.createCommentVNode("", true), list.value.length ? (vue.openBlock(), 
+        }, "AI \u7b54\u6848\u8ba1\u5165\u81ea\u52a8\u63d0\u4ea4", -1)) ]), _cache[171] || (_cache[171] = vue.createElementVNode("div", {
+          class: "cap-mute"
+        }, "\u5173\u6389\u540e AI \u586b\u7684\u9898\u4e0d\u7b97\u53ef\u4fe1\u547d\u4e2d\uff0c\u53ea\u6682\u5b58\u4e0d\u63d0\u4ea4\u3002", -1)), vue.createElementVNode("div", _hoisted_205, [ vue.createElementVNode("button", {
+          class: vue.normalizeClass([ "switch", {
+            off: !aiCachePolicy.value.localCache
+          } ]),
+          onClick: toggleAiCache,
+          "aria-label": "AI \u7b54\u6848\u5b58\u5165\u7f13\u5b58\u5f00\u5173"
+        }, [ ..._cache[162] || (_cache[162] = [ vue.createElementVNode("i", null, null, -1) ]) ], 2), _cache[163] || (_cache[163] = vue.createElementVNode("span", {
+          class: "lbl",
+          style: {
+            flex: "1"
+          }
+        }, "\u4fdd\u5b58\u5230\u672c\u673a", -1)) ]), aiCanShareCache.value ? (vue.openBlock(), 
+        vue.createElementBlock("div", _hoisted_206, [ vue.createElementVNode("button", {
+          class: vue.normalizeClass([ "switch", {
+            off: !aiCachePolicy.value.shareCache
+          } ]),
+          "aria-label": "AI \u5171\u4eab\u7f13\u5b58\u5f00\u5173",
+          onClick: toggleAiShareCache
+        }, [ ..._cache[164] || (_cache[164] = [ vue.createElementVNode("i", null, null, -1) ]) ], 2), _cache[165] || (_cache[165] = vue.createElementVNode("span", {
+          class: "lbl",
+          style: {
+            flex: "1"
+          }
+        }, "\u5141\u8bb8\u5199\u5165\u5171\u4eab\u7b54\u6848\u7f13\u5b58", -1)) ])) : vue.createCommentVNode("", true), aiCanShareCache.value ? (vue.openBlock(), 
+        vue.createElementBlock("div", _hoisted_207, "\u5f00\u542f\u540e\uff0c\u5176\u4ed6\u7528\u6237\u53ef\u67e5\u8be2\u8fd9\u4e9b AI \u7b54\u6848\u3002")) : vue.createCommentVNode("", true), list.value.length ? (vue.openBlock(), 
         vue.createElementBlock("button", {
           key: 9,
           class: "btn ghost sm",
           onClick: _cache[30] || (_cache[30] = $event => tab.value = "ask")
-        }, "\u8fd4\u56de\u7b54\u9898\u9875\u8bd5\u4e00\u9053\u9898")) : vue.createCommentVNode("", true), _cache[168] || (_cache[168] = vue.createElementVNode("div", {
-          class: "cap-mute"
-        }, "\u672c\u673a\u4fdd\u5b58\u4e0e\u5171\u4eab\u5206\u522b\u63a7\u5236\uff1b\u672c\u673a\u7f51\u5173\u4ec5\u4fdd\u5b58\u672c\u673a\uff0c\u7b54\u6848\u6807\u4e3a AI \u751f\u6210 \xb7 \u5f85\u6838\u5bf9\u3002", -1)) ])) : tab.value === "system" && systemSub.value === "course" ? (vue.openBlock(), 
+        }, "\u8fd4\u56de\u7b54\u9898\u9875\u8bd5\u4e00\u9053\u9898")) : vue.createCommentVNode("", true) ])) : tab.value === "system" && systemSub.value === "course" ? (vue.openBlock(), 
         vue.createElementBlock(vue.Fragment, {
           key: 5
-        }, [ vue.createElementVNode("div", _hoisted_206, [ _cache[173] || (_cache[173] = vue.createElementVNode("div", {
+        }, [ vue.createElementVNode("div", _hoisted_208, [ _cache[176] || (_cache[176] = vue.createElementVNode("div", {
           class: "gh2"
-        }, "\u5b66\u4e60\u884c\u4e3a", -1)), vue.createElementVNode("div", _hoisted_207, [ vue.createElementVNode("button", {
+        }, "\u5b66\u4e60\u884c\u4e3a", -1)), vue.createElementVNode("div", _hoisted_209, [ vue.createElementVNode("button", {
           class: vue.normalizeClass([ "switch", {
             off: !settings.courseAuto
           } ]),
           onClick: _cache[31] || (_cache[31] = (...args) => vue.unref(toggleCourseAuto) && vue.unref(toggleCourseAuto)(...args)),
           "aria-label": "\u4efb\u52a1\u70b9\u81ea\u52a8\u64ad\u653e\u5f00\u5173"
-        }, [ ..._cache[169] || (_cache[169] = [ vue.createElementVNode("i", null, null, -1) ]) ], 2), _cache[170] || (_cache[170] = vue.createElementVNode("span", {
+        }, [ ..._cache[172] || (_cache[172] = [ vue.createElementVNode("i", null, null, -1) ]) ], 2), _cache[173] || (_cache[173] = vue.createElementVNode("span", {
           class: "lbl",
           style: {
             flex: "1"
           }
-        }, "\u81ea\u52a8\u64ad\u653e\u89c6\u9891/\u97f3\u9891\uff08\u5b9e\u9a8c\uff09", -1)) ]), vue.createElementVNode("div", _hoisted_208, [ _cache[171] || (_cache[171] = vue.createElementVNode("span", {
+        }, "\u81ea\u52a8\u64ad\u653e\u89c6\u9891/\u97f3\u9891\uff08\u5b9e\u9a8c\uff09", -1)) ]), vue.createElementVNode("div", _hoisted_210, [ _cache[174] || (_cache[174] = vue.createElementVNode("span", {
           class: "lbl"
-        }, "\u64ad\u653e\u500d\u901f", -1)), vue.createElementVNode("span", _hoisted_209, vue.toDisplayString(normalPlaybackOnly.value ? 1 : settings.coursePlaybackRate) + "\xd7", 1) ]), normalPlaybackOnly.value ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_210, "\u6309\u5e73\u53f0\u8981\u6c42\u4ee5\u6b63\u5e38\u901f\u5ea6\u5b66\u4e60\u3002")) : vue.withDirectives((vue.openBlock(), 
+        }, "\u64ad\u653e\u500d\u901f", -1)), vue.createElementVNode("span", _hoisted_211, vue.toDisplayString(normalPlaybackOnly.value ? 1 : settings.coursePlaybackRate) + "\xd7", 1) ]), normalPlaybackOnly.value ? (vue.openBlock(), 
+        vue.createElementBlock("div", _hoisted_212, "\u6309\u5e73\u53f0\u8981\u6c42\u4ee5\u6b63\u5e38\u901f\u5ea6\u5b66\u4e60\u3002")) : vue.withDirectives((vue.openBlock(), 
         vue.createElementBlock("input", {
           key: 1,
           class: "range",
@@ -20173,11 +20769,11 @@
           onChange: persist
         }, null, 544)), [ [ vue.vModelText, settings.coursePlaybackRate, void 0, {
           number: true
-        } ] ]), vue.createElementVNode("div", _hoisted_211, [ _cache[172] || (_cache[172] = vue.createElementVNode("span", {
+        } ] ]), vue.createElementVNode("div", _hoisted_213, [ _cache[175] || (_cache[175] = vue.createElementVNode("span", {
           class: "lbl"
-        }, "\u5f53\u524d\u72b6\u6001", -1)), vue.createElementVNode("span", _hoisted_212, vue.toDisplayString(mediaStatusText.value), 1) ]) ]), _cache[177] || (_cache[177] = vue.createElementVNode("div", {
+        }, "\u5f53\u524d\u72b6\u6001", -1)), vue.createElementVNode("span", _hoisted_214, vue.toDisplayString(mediaStatusText.value), 1) ]) ]), _cache[180] || (_cache[180] = vue.createElementVNode("div", {
           class: "sep"
-        }, null, -1)), vue.createElementVNode("div", _hoisted_213, [ _cache[175] || (_cache[175] = vue.createElementVNode("div", {
+        }, null, -1)), vue.createElementVNode("div", _hoisted_215, [ _cache[178] || (_cache[178] = vue.createElementVNode("div", {
           class: "gh2"
         }, "\u5904\u7406\u54ea\u4e9b\u4efb\u52a1\u70b9", -1)), (vue.openBlock(true), vue.createElementBlock(vue.Fragment, null, vue.renderList(taskToggles.value, k => (vue.openBlock(), 
         vue.createElementBlock("div", {
@@ -20189,52 +20785,52 @@
           } ]),
           onClick: $event => toggleTaskKind(k),
           "aria-label": `${vue.unref(taskToggleLabel)[k]}\u4efb\u52a1\u70b9\u5f00\u5173`
-        }, [ ..._cache[174] || (_cache[174] = [ vue.createElementVNode("i", null, null, -1) ]) ], 10, _hoisted_214), vue.createElementVNode("span", _hoisted_215, vue.toDisplayString(vue.unref(taskToggleLabel)[k]), 1) ]))), 128)), _cache[176] || (_cache[176] = vue.createElementVNode("div", {
+        }, [ ..._cache[177] || (_cache[177] = [ vue.createElementVNode("i", null, null, -1) ]) ], 10, _hoisted_216), vue.createElementVNode("span", _hoisted_217, vue.toDisplayString(vue.unref(taskToggleLabel)[k]), 1) ]))), 128)), _cache[179] || (_cache[179] = vue.createElementVNode("div", {
           class: "cap-mute"
         }, "\u5173\u6389\u7684\u7c7b\u578b\u76f4\u63a5\u8df3\u8fc7\uff0c\u4e5f\u4e0d\u8ba1\u5165\u672c\u8282\u8fd8\u5269\u591a\u5c11\u6ca1\u505a\u3002", -1)) ]) ], 64)) : tab.value === "system" && systemSub.value === "cache" ? (vue.openBlock(), 
         vue.createElementBlock(vue.Fragment, {
           key: 6
         }, [ cacheImportPreview.value ? (vue.openBlock(), vue.createElementBlock(vue.Fragment, {
           key: 0
-        }, [ _cache[185] || (_cache[185] = vue.createElementVNode("div", {
+        }, [ _cache[188] || (_cache[188] = vue.createElementVNode("div", {
           class: "ctitle"
-        }, "\u5bfc\u5165\u7f13\u5b58", -1)), vue.createElementVNode("div", _hoisted_216, [ vue.createElementVNode("div", _hoisted_217, [ _cache[178] || (_cache[178] = vue.createElementVNode("span", {
+        }, "\u5bfc\u5165\u7f13\u5b58", -1)), vue.createElementVNode("div", _hoisted_218, [ vue.createElementVNode("div", _hoisted_219, [ _cache[181] || (_cache[181] = vue.createElementVNode("span", {
           class: "k"
-        }, "\u6587\u4ef6\u5185", -1)), vue.createElementVNode("b", null, vue.toDisplayString(cacheImportPreview.value.fileCount) + " \u6761", 1) ]), vue.createElementVNode("div", _hoisted_218, [ _cache[179] || (_cache[179] = vue.createElementVNode("span", {
+        }, "\u6587\u4ef6\u5185", -1)), vue.createElementVNode("b", null, vue.toDisplayString(cacheImportPreview.value.fileCount) + " \u6761", 1) ]), vue.createElementVNode("div", _hoisted_220, [ _cache[182] || (_cache[182] = vue.createElementVNode("span", {
           class: "k"
-        }, "\u5c06\u65b0\u589e", -1)), vue.createElementVNode("b", null, vue.toDisplayString(cacheImportPreview.value.added) + " \u6761", 1) ]), vue.createElementVNode("div", _hoisted_219, [ _cache[180] || (_cache[180] = vue.createElementVNode("span", {
+        }, "\u5c06\u65b0\u589e", -1)), vue.createElementVNode("b", null, vue.toDisplayString(cacheImportPreview.value.added) + " \u6761", 1) ]), vue.createElementVNode("div", _hoisted_221, [ _cache[183] || (_cache[183] = vue.createElementVNode("span", {
           class: "k"
-        }, "\u5c06\u8986\u76d6", -1)), vue.createElementVNode("b", null, vue.toDisplayString(cacheImportPreview.value.replaced) + " \u6761", 1), _cache[181] || (_cache[181] = vue.createElementVNode("span", {
+        }, "\u5c06\u8986\u76d6", -1)), vue.createElementVNode("b", null, vue.toDisplayString(cacheImportPreview.value.replaced) + " \u6761", 1), _cache[184] || (_cache[184] = vue.createElementVNode("span", {
           class: "cap-mute"
         }, "\u540c\u9898\u5c06\u88ab\u66ff\u6362", -1)) ]), cacheImportPreview.value.kept ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_220, [ _cache[182] || (_cache[182] = vue.createElementVNode("span", {
+        vue.createElementBlock("div", _hoisted_222, [ _cache[185] || (_cache[185] = vue.createElementVNode("span", {
           class: "k"
-        }, "\u5c06\u4fdd\u7559", -1)), vue.createElementVNode("b", null, vue.toDisplayString(cacheImportPreview.value.kept) + " \u6761", 1), _cache[183] || (_cache[183] = vue.createElementVNode("span", {
+        }, "\u5c06\u4fdd\u7559", -1)), vue.createElementVNode("b", null, vue.toDisplayString(cacheImportPreview.value.kept) + " \u6761", 1), _cache[186] || (_cache[186] = vue.createElementVNode("span", {
           class: "cap-mute"
-        }, "\u672c\u673a\u5df2\u6709\uff0c\u4e0d\u8986\u76d6", -1)) ])) : vue.createCommentVNode("", true), vue.createElementVNode("div", _hoisted_221, [ _cache[184] || (_cache[184] = vue.createElementVNode("span", {
+        }, "\u672c\u673a\u5df2\u6709\uff0c\u4e0d\u8986\u76d6", -1)) ])) : vue.createCommentVNode("", true), vue.createElementVNode("div", _hoisted_223, [ _cache[187] || (_cache[187] = vue.createElementVNode("span", {
           class: "k"
         }, "\u5bfc\u5165\u540e", -1)), vue.createElementVNode("b", null, vue.toDisplayString(cacheImportPreview.value.total) + " \u9898", 1) ]) ]), cacheImportPreview.value.replaced ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_222, "\u5c06\u8986\u76d6 " + vue.toDisplayString(cacheImportPreview.value.replaced) + " \u6761\u5df2\u6709\u8bb0\u5f55 \xb7 \u91cc\u9762\u53ef\u80fd\u6709\u4f60\u505a\u8fc7\u5e76\u51fa\u5206\u540e\u6536\u5f55\u7684\u7b54\u6848\uff0c\u5bfc\u5165\u4f1a\u7528\u6587\u4ef6\u91cc\u7684\u7b54\u6848\u9876\u6389\u5b83\u4eec\uff0c\u9876\u6389\u540e\u4e0d\u53ef\u64a4\u9500\u3002\u60f3\u7559\u5e95\u5c31\u5148\u53d6\u6d88\uff0c\u5bfc\u51fa\u4e00\u4efd\u518d\u5bfc\u5165\u3002", 1)) : vue.createCommentVNode("", true), _cache[186] || (_cache[186] = vue.createElementVNode("div", {
+        vue.createElementBlock("div", _hoisted_224, "\u5c06\u8986\u76d6 " + vue.toDisplayString(cacheImportPreview.value.replaced) + " \u6761\u5df2\u6709\u8bb0\u5f55 \xb7 \u91cc\u9762\u53ef\u80fd\u6709\u4f60\u505a\u8fc7\u5e76\u51fa\u5206\u540e\u6536\u5f55\u7684\u7b54\u6848\uff0c\u5bfc\u5165\u4f1a\u7528\u6587\u4ef6\u91cc\u7684\u7b54\u6848\u9876\u6389\u5b83\u4eec\uff0c\u9876\u6389\u540e\u4e0d\u53ef\u64a4\u9500\u3002\u60f3\u7559\u5e95\u5c31\u5148\u53d6\u6d88\uff0c\u5bfc\u51fa\u4e00\u4efd\u518d\u5bfc\u5165\u3002", 1)) : vue.createCommentVNode("", true), _cache[189] || (_cache[189] = vue.createElementVNode("div", {
           class: "cap-mute"
-        }, "\u5bfc\u5165\u7684\u7b54\u6848\u547d\u4e2d\u65f6\u4e0d\u6263\u5206\u3002\u7231\u95ee\u7b54\u4e0d\u6838\u9a8c\u5bfc\u5165\u5185\u5bb9\u662f\u5426\u6b63\u786e\uff0c\u63d0\u4ea4\u4f5c\u4e1a\u524d\u81ea\u884c\u6838\u5bf9\u3002", -1)), _cache[187] || (_cache[187] = vue.createElementVNode("div", {
+        }, "\u5bfc\u5165\u7684\u7b54\u6848\u547d\u4e2d\u65f6\u4e0d\u6263\u5206\u3002\u7231\u95ee\u7b54\u4e0d\u6838\u9a8c\u5bfc\u5165\u5185\u5bb9\u662f\u5426\u6b63\u786e\uff0c\u63d0\u4ea4\u4f5c\u4e1a\u524d\u81ea\u884c\u6838\u5bf9\u3002", -1)), _cache[190] || (_cache[190] = vue.createElementVNode("div", {
           class: "cap-mute"
         }, "\u5bfc\u5165\u4e0d\u4f1a\u6dd8\u6c70\u5df2\u6709\u8bb0\u5f55\uff0c\u4e5f\u4e0d\u4f1a\u6539\u52a8\u5df2\u56de\u586b\u7684\u9875\u9762\u6216\u89e6\u53d1\u63d0\u4ea4\u3002", -1)) ], 64)) : cacheClearPending.value ? (vue.openBlock(), 
         vue.createElementBlock(vue.Fragment, {
           key: 1
-        }, [ _cache[190] || (_cache[190] = vue.createElementVNode("div", {
+        }, [ _cache[193] || (_cache[193] = vue.createElementVNode("div", {
           class: "ctitle"
-        }, "\u6e05\u7a7a\u7f13\u5b58", -1)), vue.createElementVNode("div", _hoisted_223, [ vue.createElementVNode("div", _hoisted_224, [ _cache[188] || (_cache[188] = vue.createElementVNode("span", {
+        }, "\u6e05\u7a7a\u7f13\u5b58", -1)), vue.createElementVNode("div", _hoisted_225, [ vue.createElementVNode("div", _hoisted_226, [ _cache[191] || (_cache[191] = vue.createElementVNode("span", {
           class: "k"
-        }, "\u5c06\u6e05\u7a7a", -1)), vue.createElementVNode("b", null, vue.toDisplayString(cacheEntries.value.length) + " \u9898", 1) ]), _cache[189] || (_cache[189] = vue.createElementVNode("div", {
+        }, "\u5c06\u6e05\u7a7a", -1)), vue.createElementVNode("b", null, vue.toDisplayString(cacheEntries.value.length) + " \u9898", 1) ]), _cache[192] || (_cache[192] = vue.createElementVNode("div", {
           class: "prow"
         }, [ vue.createElementVNode("span", {
           class: "k"
-        }, "\u5f71\u54cd"), vue.createElementVNode("span", null, "\u518d\u9047\u5230\u8fd9\u4e9b\u9898\u9700\u91cd\u65b0\u67e5\u8be2\uff0c\u4ed8\u8d39\u547d\u4e2d\u4f1a\u91cd\u65b0\u6263\u5206\u3002") ], -1)) ]), _cache[191] || (_cache[191] = vue.createElementVNode("div", {
+        }, "\u5f71\u54cd"), vue.createElementVNode("span", null, "\u518d\u9047\u5230\u8fd9\u4e9b\u9898\u9700\u91cd\u65b0\u67e5\u8be2\uff0c\u4ed8\u8d39\u547d\u4e2d\u4f1a\u91cd\u65b0\u6263\u5206\u3002") ], -1)) ]), _cache[194] || (_cache[194] = vue.createElementVNode("div", {
           class: "cap-mute"
         }, "\u6e05\u7a7a\u4e0d\u53ef\u64a4\u9500\u3002\u5bfc\u51fa\u53ef\u7559\u4e00\u4efd\u5907\u4efd\u3002", -1)) ], 64)) : !cacheEntries.value.length ? (vue.openBlock(), 
         vue.createElementBlock(vue.Fragment, {
           key: 2
-        }, [ _cache[192] || (_cache[192] = vue.createElementVNode("div", {
+        }, [ _cache[195] || (_cache[195] = vue.createElementVNode("div", {
           class: "standby"
         }, [ vue.createElementVNode("div", {
           class: "standby-title"
@@ -20253,41 +20849,41 @@
           rel: "noopener noreferrer"
         }, "\u4ece\u65e7\u7248\u8fc1\u79fb") ], 64)) : (vue.openBlock(), vue.createElementBlock(vue.Fragment, {
           key: 3
-        }, [ vue.createElementVNode("div", _hoisted_225, [ vue.createElementVNode("span", _hoisted_226, [ vue.createElementVNode("b", null, vue.toDisplayString(cacheEntries.value.length), 1), vue.createTextVNode(" / " + vue.toDisplayString(vue.unref(CACHE_WARN_ENTRIES)) + " \u9898", 1) ]), vue.createElementVNode("div", _hoisted_227, [ vue.createElementVNode("i", {
+        }, [ vue.createElementVNode("div", _hoisted_227, [ vue.createElementVNode("span", _hoisted_228, [ vue.createElementVNode("b", null, vue.toDisplayString(cacheEntries.value.length), 1), vue.createTextVNode(" / " + vue.toDisplayString(vue.unref(CACHE_WARN_ENTRIES)) + " \u9898", 1) ]), vue.createElementVNode("div", _hoisted_229, [ vue.createElementVNode("i", {
           class: vue.normalizeClass({
             over: cacheOverWarn.value
           }),
           style: vue.normalizeStyle({
             width: `${Math.min(100, cacheEntries.value.length / vue.unref(CACHE_WARN_ENTRIES) * 100)}%`
           })
-        }, null, 6) ]) ]), cachePersistFailed.value ? (vue.openBlock(), vue.createElementBlock("div", _hoisted_228, "\u5b58\u4e0d\u4e0b\u4e86 \xb7 \u672c\u673a\u5b58\u50a8\u5199\u5165\u88ab\u62d2\uff0c\u6700\u8fd1\u7684\u6536\u5f55\u6ca1\u6709\u843d\u76d8\u3002\u5148\u5bfc\u51fa\u5907\u4efd\uff0c\u518d\u5220\u6389\u4e00\u4e9b\u4e0d\u9700\u8981\u7684\u8bb0\u5f55\u3002")) : cacheOverWarn.value ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_229, "\u5df2\u8d85\u51fa\u5efa\u8bae\u5bb9\u91cf \xb7 \u4e0d\u4f1a\u81ea\u52a8\u5220\u9664\u4efb\u4f55\u8bb0\u5f55\uff0c\u4f46\u8868\u8d8a\u5927\u5199\u5165\u8d8a\u6162\u3002\u5efa\u8bae\u5bfc\u51fa\u5907\u4efd\u540e\u6e05\u7406\u4e0d\u518d\u9700\u8981\u7684\u3002")) : cacheNearWarn.value ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_230, "\u63a5\u8fd1\u5efa\u8bae\u5bb9\u91cf " + vue.toDisplayString(vue.unref(CACHE_WARN_ENTRIES)) + " \u9898 \xb7 \u53ef\u5148\u5bfc\u51fa\u5907\u4efd\u3002", 1)) : vue.createCommentVNode("", true), _cache[194] || (_cache[194] = vue.createElementVNode("div", {
+        }, null, 6) ]) ]), cachePersistFailed.value ? (vue.openBlock(), vue.createElementBlock("div", _hoisted_230, "\u5b58\u4e0d\u4e0b\u4e86 \xb7 \u672c\u673a\u5b58\u50a8\u5199\u5165\u88ab\u62d2\uff0c\u6700\u8fd1\u7684\u6536\u5f55\u6ca1\u6709\u843d\u76d8\u3002\u5148\u5bfc\u51fa\u5907\u4efd\uff0c\u518d\u5220\u6389\u4e00\u4e9b\u4e0d\u9700\u8981\u7684\u8bb0\u5f55\u3002")) : cacheOverWarn.value ? (vue.openBlock(), 
+        vue.createElementBlock("div", _hoisted_231, "\u5df2\u8d85\u51fa\u5efa\u8bae\u5bb9\u91cf \xb7 \u4e0d\u4f1a\u81ea\u52a8\u5220\u9664\u4efb\u4f55\u8bb0\u5f55\uff0c\u4f46\u8868\u8d8a\u5927\u5199\u5165\u8d8a\u6162\u3002\u5efa\u8bae\u5bfc\u51fa\u5907\u4efd\u540e\u6e05\u7406\u4e0d\u518d\u9700\u8981\u7684\u3002")) : cacheNearWarn.value ? (vue.openBlock(), 
+        vue.createElementBlock("div", _hoisted_232, "\u63a5\u8fd1\u5efa\u8bae\u5bb9\u91cf " + vue.toDisplayString(vue.unref(CACHE_WARN_ENTRIES)) + " \u9898 \xb7 \u53ef\u5148\u5bfc\u51fa\u5907\u4efd\u3002", 1)) : vue.createCommentVNode("", true), _cache[197] || (_cache[197] = vue.createElementVNode("div", {
           class: "cap-mute"
         }, "\u672c\u5730\u547d\u4e2d\u4e0d\u6263\u5206\u3001\u4e0d\u8054\u7f51\u3002", -1)), importedNeverHit.value.total ? (vue.openBlock(), 
         vue.createElementBlock(vue.Fragment, {
           key: 3
         }, [ importedNeverHit.value.neverHit === importedNeverHit.value.total ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_231, "\u5bfc\u5165\u7684 " + vue.toDisplayString(importedNeverHit.value.total) + " \u6761\u5747\u65e0\u5339\u914d\u8bb0\u5f55\uff0c\u53ef\u62bd\u67e5\u4e00\u9053\u5df2\u77e5\u9898\u76ee\u3002", 1)) : (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_232, "\u5bfc\u5165 " + vue.toDisplayString(importedNeverHit.value.total) + " \u6761 \xb7 \u5176\u4e2d " + vue.toDisplayString(importedNeverHit.value.neverHit) + " \u6761\u6682\u65e0\u5339\u914d\u8bb0\u5f55\u3002", 1)) ], 64)) : vue.createCommentVNode("", true), vue.withDirectives(vue.createElementVNode("input", {
+        vue.createElementBlock("div", _hoisted_233, "\u5bfc\u5165\u7684 " + vue.toDisplayString(importedNeverHit.value.total) + " \u6761\u5747\u65e0\u5339\u914d\u8bb0\u5f55\uff0c\u53ef\u62bd\u67e5\u4e00\u9053\u5df2\u77e5\u9898\u76ee\u3002", 1)) : (vue.openBlock(), 
+        vue.createElementBlock("div", _hoisted_234, "\u5bfc\u5165 " + vue.toDisplayString(importedNeverHit.value.total) + " \u6761 \xb7 \u5176\u4e2d " + vue.toDisplayString(importedNeverHit.value.neverHit) + " \u6761\u6682\u65e0\u5339\u914d\u8bb0\u5f55\u3002", 1)) ], 64)) : vue.createCommentVNode("", true), vue.withDirectives(vue.createElementVNode("input", {
           class: "in",
           "onUpdate:modelValue": _cache[33] || (_cache[33] = $event => cacheQuery.value = $event),
           placeholder: "\u641c\u7d22\u9898\u5e72\u6216\u7b54\u6848"
         }, null, 512), [ [ vue.vModelText, cacheQuery.value ] ]), cacheNote.value ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_233, vue.toDisplayString(cacheNote.value), 1)) : vue.createCommentVNode("", true), matchedCache.value.length > CACHE_LIST_LIMIT ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_234, "\u5171 " + vue.toDisplayString(matchedCache.value.length) + " \u6761 \xb7 \u53ea\u5217\u51fa\u524d " + vue.toDisplayString(CACHE_LIST_LIMIT) + " \u6761\uff0c\u7528\u641c\u7d22\u7f29\u5c0f\u8303\u56f4\u3002", 1)) : vue.createCommentVNode("", true), (vue.openBlock(true), 
+        vue.createElementBlock("div", _hoisted_235, vue.toDisplayString(cacheNote.value), 1)) : vue.createCommentVNode("", true), matchedCache.value.length > CACHE_LIST_LIMIT ? (vue.openBlock(), 
+        vue.createElementBlock("div", _hoisted_236, "\u5171 " + vue.toDisplayString(matchedCache.value.length) + " \u6761 \xb7 \u53ea\u5217\u51fa\u524d " + vue.toDisplayString(CACHE_LIST_LIMIT) + " \u6761\uff0c\u7528\u641c\u7d22\u7f29\u5c0f\u8303\u56f4\u3002", 1)) : vue.createCommentVNode("", true), (vue.openBlock(true), 
         vue.createElementBlock(vue.Fragment, null, vue.renderList(filteredCache.value, entry => (vue.openBlock(), 
         vue.createElementBlock("div", {
           key: entry.unitHash,
           class: "ent"
-        }, [ vue.createElementVNode("div", _hoisted_235, [ vue.createElementVNode("span", _hoisted_236, vue.toDisplayString(entry.stem ? vue.unref(harvestTypeLabel)(entry.itemType) : "\u65e0\u9898\u9762"), 1), entry.aiGenerated ? (vue.openBlock(), 
-        vue.createElementBlock("span", _hoisted_237, "AI \u751f\u6210 \xb7 \u5f85\u6838\u5bf9")) : vue.createCommentVNode("", true), entry.importedAt ? (vue.openBlock(), 
-        vue.createElementBlock("span", _hoisted_238, "\u5bfc\u5165")) : entry.platform ? (vue.openBlock(), 
-        vue.createElementBlock("span", _hoisted_239, vue.toDisplayString(entry.platform), 1)) : vue.createCommentVNode("", true), vue.createElementVNode("span", _hoisted_240, vue.toDisplayString(cacheDate(entry.savedAt)), 1), vue.createElementVNode("button", {
+        }, [ vue.createElementVNode("div", _hoisted_237, [ vue.createElementVNode("span", _hoisted_238, vue.toDisplayString(entry.stem ? vue.unref(harvestTypeLabel)(entry.itemType) : "\u65e0\u9898\u9762"), 1), entry.aiGenerated ? (vue.openBlock(), 
+        vue.createElementBlock("span", _hoisted_239, "AI \u751f\u6210 \xb7 \u5f85\u6838\u5bf9")) : vue.createCommentVNode("", true), entry.importedAt ? (vue.openBlock(), 
+        vue.createElementBlock("span", _hoisted_240, "\u5bfc\u5165")) : entry.platform ? (vue.openBlock(), 
+        vue.createElementBlock("span", _hoisted_241, vue.toDisplayString(entry.platform), 1)) : vue.createCommentVNode("", true), vue.createElementVNode("span", _hoisted_242, vue.toDisplayString(cacheDate(entry.savedAt)), 1), vue.createElementVNode("button", {
           class: "ent-del",
           "aria-label": `\u5220\u9664\u7f13\u5b58 ${entry.unitHash.slice(0, 8)}`,
           onClick: $event => removeCacheEntry(entry.unitHash)
-        }, [ ..._cache[193] || (_cache[193] = [ vue.createElementVNode("svg", {
+        }, [ ..._cache[196] || (_cache[196] = [ vue.createElementVNode("svg", {
           class: "ic sm",
           viewBox: "0 0 24 24",
           fill: "none",
@@ -20297,68 +20893,136 @@
           d: "M6 7h12M9.5 7V5.5h5V7M8 7l.7 12h6.6L16 7",
           "stroke-linecap": "round",
           "stroke-linejoin": "round"
-        }) ], -1) ]) ], 8, _hoisted_241) ]), vue.createElementVNode("div", {
+        }) ], -1) ]) ], 8, _hoisted_243) ]), vue.createElementVNode("div", {
           class: vue.normalizeClass([ "ent-q", {
             "cap-mute": !entry.stem
           } ])
-        }, vue.toDisplayString(entry.stem || "\u8fd9\u6761\u8bb0\u5f55\u6ca1\u6709\u9898\u9762\uff08\u6765\u6e90\u672a\u63d0\u4f9b\uff09\uff0c\u4ecd\u53ef\u6b63\u5e38\u547d\u4e2d"), 3), vue.createElementVNode("div", _hoisted_242, vue.toDisplayString(entry.values.join("\u3001")), 1), entry.options.length ? (vue.openBlock(), 
-        vue.createElementBlock("details", _hoisted_243, [ vue.createElementVNode("summary", _hoisted_244, "\u9009\u9879 " + vue.toDisplayString(entry.options.length) + " \u9879", 1), (vue.openBlock(true), 
+        }, vue.toDisplayString(entry.stem || "\u8fd9\u6761\u8bb0\u5f55\u6ca1\u6709\u9898\u9762\uff08\u6765\u6e90\u672a\u63d0\u4f9b\uff09\uff0c\u4ecd\u53ef\u6b63\u5e38\u547d\u4e2d"), 3), vue.createElementVNode("div", _hoisted_244, vue.toDisplayString(entry.values.join("\u3001")), 1), entry.options.length ? (vue.openBlock(), 
+        vue.createElementBlock("details", _hoisted_245, [ vue.createElementVNode("summary", _hoisted_246, "\u9009\u9879 " + vue.toDisplayString(entry.options.length) + " \u9879", 1), (vue.openBlock(true), 
         vue.createElementBlock(vue.Fragment, null, vue.renderList(entry.options, (op, oi) => (vue.openBlock(), 
         vue.createElementBlock("div", {
           key: oi,
           class: "cap-mute"
         }, vue.toDisplayString(letter2(oi)) + "\u3001" + vue.toDisplayString(op), 1))), 128)) ])) : vue.createCommentVNode("", true) ]))), 128)), !filteredCache.value.length ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_245, "\u6ca1\u6709\u5339\u914d\u7684\u7f13\u5b58\u3002")) : vue.createCommentVNode("", true) ], 64)), vue.createElementVNode("details", _hoisted_246, [ _cache[195] || (_cache[195] = vue.createElementVNode("summary", null, "\u7f13\u5b58\u8bf4\u660e", -1)), _cache[196] || (_cache[196] = vue.createElementVNode("div", null, "\u4fdd\u5b58\u6536\u5f55\u3001\u5bfc\u5165\u548c\u4e3b\u52a8\u5f00\u542f\u672c\u673a\u4fdd\u5b58\u7684 AI \u7b54\u6848\uff1b\u9898\u5e93\u67e5\u8be2\u7b54\u6848\u4e0d\u81ea\u52a8\u5165\u7f13\u5b58\uff0c\u4e0d\u4f1a\u81ea\u52a8\u5220\u9664\u3002", -1)), importedNeverHit.value.total ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_247, "\u5339\u914d\u4e0d\u7b49\u4e8e\u56de\u586b\uff1b\u672a\u505a\u8fc7\u7684\u9898\u4e5f\u53ef\u80fd\u5c1a\u65e0\u8bb0\u5f55\u3002\u8bb0\u5f55\u53ef\u80fd\u5ef6\u8fdf\u6216\u9057\u6f0f\uff0c\u4ec5\u4f9b\u53c2\u8003\u3002")) : vue.createCommentVNode("", true) ]) ], 64)) : tab.value === "system" && systemSub.value === "diag" ? (vue.openBlock(), 
+        vue.createElementBlock("div", _hoisted_247, "\u6ca1\u6709\u5339\u914d\u7684\u7f13\u5b58\u3002")) : vue.createCommentVNode("", true) ], 64)), vue.createElementVNode("details", _hoisted_248, [ _cache[198] || (_cache[198] = vue.createElementVNode("summary", null, "\u7f13\u5b58\u8bf4\u660e", -1)), _cache[199] || (_cache[199] = vue.createElementVNode("div", null, "\u4fdd\u5b58\u6536\u5f55\u3001\u5bfc\u5165\u548c\u4e3b\u52a8\u5f00\u542f\u672c\u673a\u4fdd\u5b58\u7684 AI \u7b54\u6848\uff1b\u9898\u5e93\u67e5\u8be2\u7b54\u6848\u4e0d\u81ea\u52a8\u5165\u7f13\u5b58\uff0c\u4e0d\u4f1a\u81ea\u52a8\u5220\u9664\u3002", -1)), importedNeverHit.value.total ? (vue.openBlock(), 
+        vue.createElementBlock("div", _hoisted_249, "\u5339\u914d\u4e0d\u7b49\u4e8e\u56de\u586b\uff1b\u672a\u505a\u8fc7\u7684\u9898\u4e5f\u53ef\u80fd\u5c1a\u65e0\u8bb0\u5f55\u3002\u8bb0\u5f55\u53ef\u80fd\u5ef6\u8fdf\u6216\u9057\u6f0f\uff0c\u4ec5\u4f9b\u53c2\u8003\u3002")) : vue.createCommentVNode("", true) ]) ], 64)) : tab.value === "system" && systemSub.value === "diag" ? (vue.openBlock(), 
         vue.createElementBlock(vue.Fragment, {
           key: 7
-        }, [ vue.createElementVNode("div", _hoisted_248, [ vue.createElementVNode("div", _hoisted_249, [ _cache[197] || (_cache[197] = vue.createElementVNode("span", {
+        }, [ vue.createElementVNode("div", _hoisted_250, [ vue.createElementVNode("div", _hoisted_251, [ _cache[200] || (_cache[200] = vue.createElementVNode("span", {
           class: "ctitle"
         }, "\u5f53\u524d\u89c4\u5219", -1)), ruleDiag.value ? (vue.openBlock(), vue.createElementBlock("span", {
           key: 0,
           class: vue.normalizeClass([ "tag", ruleDiag.value.source === "remote-active" ? "acc" : "neutral" ])
         }, vue.toDisplayString(ruleDiag.value.sourceLabel), 3)) : vue.createCommentVNode("", true) ]), ruleDiag.value ? (vue.openBlock(), 
-        vue.createElementBlock("dl", _hoisted_250, [ _cache[198] || (_cache[198] = vue.createElementVNode("dt", null, "\u89c4\u5219\u5305", -1)), vue.createElementVNode("dd", null, vue.toDisplayString(ruleDiag.value.packageId), 1), _cache[199] || (_cache[199] = vue.createElementVNode("dt", null, "\u7248\u672c", -1)), vue.createElementVNode("dd", null, vue.toDisplayString(ruleDiag.value.version) + " \xb7 seq " + vue.toDisplayString(ruleDiag.value.releaseSequence), 1), ruleDiag.value.release ? (vue.openBlock(), 
-        vue.createElementBlock("dt", _hoisted_251, "\u901a\u9053")) : vue.createCommentVNode("", true), ruleDiag.value.release ? (vue.openBlock(), 
-        vue.createElementBlock("dd", _hoisted_252, vue.toDisplayString(ruleDiag.value.release.channel) + " \xb7 " + vue.toDisplayString(ruleDiag.value.release.rolloutPercent) + "%", 1)) : vue.createCommentVNode("", true), _cache[200] || (_cache[200] = vue.createElementVNode("dt", null, "\u6821\u9a8c", -1)), vue.createElementVNode("dd", null, vue.toDisplayString(ruleDiag.value.loadStatusLabel), 1) ])) : (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_253, "\u672c\u6b21\u4f1a\u8bdd\u8fd8\u6ca1\u6709\u5339\u914d\u5230\u89c4\u5219\u3002")), ruleDiag.value && (ruleDiag.value.lifecycle || ruleDiag.value.lifecycleFailure || ruleDiag.value.rechecks.used > 0) ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_254, "\u751f\u547d\u5468\u671f \xb7 " + vue.toDisplayString(ruleDiag.value.lifecycle ? `${ruleDiag.value.lifecycle.state} \xb7 \u8f6c\u79fb ${ruleDiag.value.lifecycle.transitions}` : `\u672a\u542f\u52a8 \xb7 ${ruleDiag.value.lifecycleFailure}`) + vue.toDisplayString(ruleDiag.value.eventFailure ? ` \xb7 \u6700\u8fd1\u5931\u8d25 ${ruleDiag.value.eventFailure.event} ${ruleDiag.value.eventFailure.code}` : "") + " \xb7 \u91cd\u68c0 " + vue.toDisplayString(ruleDiag.value.rechecks.used) + "/" + vue.toDisplayString(ruleDiag.value.rechecks.max), 1)) : vue.createCommentVNode("", true), ((_e = ruleDiag.value) == null ? void 0 : _e.walker.session) ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_255, "\u8d70\u67e5 \xb7 \u5df2\u5207 " + vue.toDisplayString(ruleDiag.value.walker.session.steps) + " \u9898" + vue.toDisplayString(ruleDiag.value.walker.session.lastStop ? ` \xb7 ${WALK_STOP_TEXT[ruleDiag.value.walker.session.lastStop]}` : ""), 1)) : vue.createCommentVNode("", true), ((_f = ruleDiag.value) == null ? void 0 : _f.commit.last) ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_256, "\u6682\u5b58 \xb7 " + vue.toDisplayString(COMMIT_OUTCOME_TEXT[ruleDiag.value.commit.last]) + "\uff08" + vue.toDisplayString(ruleDiag.value.commit.runs) + " \u6b21\uff09", 1)) : vue.createCommentVNode("", true), vue.createElementVNode("div", _hoisted_257, "\u5f15\u64ce " + vue.toDisplayString(vue.unref(ENGINE_ID)) + " \xb7 \u811a\u672c " + vue.toDisplayString(vue.unref(SCRIPT_VERSION)), 1), vue.createElementVNode("div", _hoisted_258, [ vue.createElementVNode("button", {
+        vue.createElementBlock("dl", _hoisted_252, [ _cache[201] || (_cache[201] = vue.createElementVNode("dt", null, "\u89c4\u5219\u5305", -1)), vue.createElementVNode("dd", null, vue.toDisplayString(ruleDiag.value.packageId), 1), _cache[202] || (_cache[202] = vue.createElementVNode("dt", null, "\u7248\u672c", -1)), vue.createElementVNode("dd", null, vue.toDisplayString(ruleDiag.value.version) + " \xb7 seq " + vue.toDisplayString(ruleDiag.value.releaseSequence), 1), ruleDiag.value.release ? (vue.openBlock(), 
+        vue.createElementBlock("dt", _hoisted_253, "\u901a\u9053")) : vue.createCommentVNode("", true), ruleDiag.value.release ? (vue.openBlock(), 
+        vue.createElementBlock("dd", _hoisted_254, vue.toDisplayString(ruleDiag.value.release.channel) + " \xb7 " + vue.toDisplayString(ruleDiag.value.release.rolloutPercent) + "%", 1)) : vue.createCommentVNode("", true), _cache[203] || (_cache[203] = vue.createElementVNode("dt", null, "\u6821\u9a8c", -1)), vue.createElementVNode("dd", null, vue.toDisplayString(ruleDiag.value.loadStatusLabel), 1) ])) : (vue.openBlock(), 
+        vue.createElementBlock("div", _hoisted_255, "\u672c\u6b21\u4f1a\u8bdd\u8fd8\u6ca1\u6709\u5339\u914d\u5230\u89c4\u5219\u3002")), ruleDiag.value && (ruleDiag.value.lifecycle || ruleDiag.value.lifecycleFailure || ruleDiag.value.rechecks.used > 0) ? (vue.openBlock(), 
+        vue.createElementBlock("div", _hoisted_256, "\u751f\u547d\u5468\u671f \xb7 " + vue.toDisplayString(ruleDiag.value.lifecycle ? `${ruleDiag.value.lifecycle.state} \xb7 \u8f6c\u79fb ${ruleDiag.value.lifecycle.transitions}` : `\u672a\u542f\u52a8 \xb7 ${ruleDiag.value.lifecycleFailure}`) + vue.toDisplayString(ruleDiag.value.eventFailure ? ` \xb7 \u6700\u8fd1\u5931\u8d25 ${ruleDiag.value.eventFailure.event} ${ruleDiag.value.eventFailure.code}` : "") + " \xb7 \u91cd\u68c0 " + vue.toDisplayString(ruleDiag.value.rechecks.used) + "/" + vue.toDisplayString(ruleDiag.value.rechecks.max), 1)) : vue.createCommentVNode("", true), ((_e = ruleDiag.value) == null ? void 0 : _e.walker.session) ? (vue.openBlock(), 
+        vue.createElementBlock("div", _hoisted_257, "\u8d70\u67e5 \xb7 \u5df2\u5207 " + vue.toDisplayString(ruleDiag.value.walker.session.steps) + " \u9898" + vue.toDisplayString(ruleDiag.value.walker.session.lastStop ? ` \xb7 ${WALK_STOP_TEXT[ruleDiag.value.walker.session.lastStop]}` : ""), 1)) : vue.createCommentVNode("", true), ((_f = ruleDiag.value) == null ? void 0 : _f.commit.last) ? (vue.openBlock(), 
+        vue.createElementBlock("div", _hoisted_258, "\u6682\u5b58 \xb7 " + vue.toDisplayString(COMMIT_OUTCOME_TEXT[ruleDiag.value.commit.last]) + "\uff08" + vue.toDisplayString(ruleDiag.value.commit.runs) + " \u6b21\uff09", 1)) : vue.createCommentVNode("", true), vue.createElementVNode("div", _hoisted_259, "\u5f15\u64ce " + vue.toDisplayString(vue.unref(ENGINE_ID)) + " \xb7 \u811a\u672c " + vue.toDisplayString(vue.unref(SCRIPT_VERSION)), 1), vue.createElementVNode("div", _hoisted_260, [ vue.createElementVNode("button", {
           class: "btn ghost sm",
           disabled: updateChecking.value,
           onClick: checkUpdateNow
-        }, "\u68c0\u67e5\u66f4\u65b0", 8, _hoisted_259), updateManualNote.value ? (vue.openBlock(), 
-        vue.createElementBlock("span", _hoisted_260, vue.toDisplayString(updateManualNote.value), 1)) : vue.createCommentVNode("", true) ]), lastCaptureFailure.value ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_261, "\u89c4\u5219\u6355\u83b7\u5931\u8d25 \xb7 " + vue.toDisplayString(lastCaptureFailure.value) + " \xb7 \u8fd9\u9875\u4e0d\u662f\u6ca1\u6709\u9898\uff0c\u662f\u89c4\u5219\u6ca1\u8dd1\u5b8c", 1)) : vue.createCommentVNode("", true) ]), vue.createElementVNode("div", _hoisted_262, [ vue.createElementVNode("div", {
+        }, "\u68c0\u67e5\u66f4\u65b0", 8, _hoisted_261), updateManualNote.value ? (vue.openBlock(), 
+        vue.createElementBlock("span", _hoisted_262, vue.toDisplayString(updateManualNote.value), 1)) : vue.createCommentVNode("", true) ]), lastCaptureFailure.value ? (vue.openBlock(), 
+        vue.createElementBlock("div", _hoisted_263, "\u89c4\u5219\u6355\u83b7\u5931\u8d25 \xb7 " + vue.toDisplayString(lastCaptureFailure.value) + " \xb7 \u8fd9\u9875\u4e0d\u662f\u6ca1\u6709\u9898\uff0c\u662f\u89c4\u5219\u6ca1\u8dd1\u5b8c", 1)) : vue.createCommentVNode("", true) ]), vue.createElementVNode("div", _hoisted_264, [ _cache[207] || (_cache[207] = vue.createElementVNode("div", {
           class: "row"
-        }, [ _cache[201] || (_cache[201] = vue.createElementVNode("span", {
+        }, [ vue.createElementVNode("span", {
+          class: "ctitle"
+        }, "\u53cd\u9988\u95ee\u9898") ], -1)), feedbackCanSubmit.value ? (vue.openBlock(), 
+        vue.createElementBlock(vue.Fragment, {
+          key: 0
+        }, [ vue.createElementVNode("div", _hoisted_265, [ (vue.openBlock(), vue.createElementBlock(vue.Fragment, null, vue.renderList(FEEDBACK_KINDS, k => vue.createElementVNode("button", {
+          key: k,
+          class: vue.normalizeClass([ "seg", {
+            active: feedbackKind.value === k
+          } ]),
+          onClick: $event => feedbackKind.value = k
+        }, vue.toDisplayString(vue.unref(protocol.FEEDBACK_KIND_LABEL)[k]), 11, _hoisted_266)), 64)) ]), vue.withDirectives(vue.createElementVNode("textarea", {
+          "onUpdate:modelValue": _cache[34] || (_cache[34] = $event => feedbackContent.value = $event),
+          class: "in fb-text",
+          rows: "3",
+          maxlength: "1000",
+          "aria-label": "\u53cd\u9988\u5185\u5bb9",
+          placeholder: "\u54ea\u4e00\u9898\u3001\u505a\u4e86\u4ec0\u4e48\u3001\u770b\u5230\u4e86\u4ec0\u4e48"
+        }, null, 512), [ [ vue.vModelText, feedbackContent.value ] ]), vue.withDirectives(vue.createElementVNode("input", {
+          "onUpdate:modelValue": _cache[35] || (_cache[35] = $event => feedbackContact.value = $event),
+          class: "in",
+          maxlength: "128",
+          "aria-label": "\u8054\u7cfb\u65b9\u5f0f",
+          placeholder: "\u8054\u7cfb\u65b9\u5f0f \u9009\u586b\uff0c\u90ae\u7bb1\u6216 QQ"
+        }, null, 512), [ [ vue.vModelText, feedbackContact.value ] ]), vue.createElementVNode("dl", _hoisted_267, [ (vue.openBlock(true), 
+        vue.createElementBlock(vue.Fragment, null, vue.renderList(feedbackDiagRows.value, r => (vue.openBlock(), 
+        vue.createElementBlock(vue.Fragment, {
+          key: r.label
+        }, [ vue.createElementVNode("dt", null, vue.toDisplayString(r.label), 1), vue.createElementVNode("dd", null, vue.toDisplayString(r.value), 1) ], 64))), 128)) ]), _cache[204] || (_cache[204] = vue.createElementVNode("div", {
+          class: "cap-mute"
+        }, "\u4ee5\u4e0a\u4fe1\u606f\u968f\u53cd\u9988\u4e00\u8d77\u53d1\u9001\uff0c\u4e0d\u542b\u9875\u9762\u5185\u5bb9\u3001\u9898\u76ee\u6b63\u6587\u548c\u8d26\u53f7\u51ed\u636e\u3002", -1)), vue.createElementVNode("button", {
+          class: "btn",
+          disabled: feedbackSending.value || feedbackContent.value.trim().length < 5,
+          onClick: sendFeedback
+        }, vue.toDisplayString(feedbackSending.value ? "\u63d0\u4ea4\u4e2d\u2026" : "\u63d0\u4ea4\u53cd\u9988"), 9, _hoisted_268), feedbackNote.value ? (vue.openBlock(), 
+        vue.createElementBlock("div", _hoisted_269, vue.toDisplayString(feedbackNote.value), 1)) : vue.createCommentVNode("", true) ], 64)) : (vue.openBlock(), 
+        vue.createElementBlock(vue.Fragment, {
+          key: 1
+        }, [ vue.createElementVNode("div", _hoisted_270, vue.toDisplayString(cardSession.value ? "\u5361\u5bc6\u76f4\u8fde\u4e0d\u80fd\u63d0\u4ea4\u53cd\u9988\u3002\u767b\u5f55\u8d26\u53f7\u540e\u518d\u63d0\u4ea4\uff0c\u5ba2\u670d\u56de\u590d\u4f1a\u663e\u793a\u5728\u8fd9\u91cc\u3002" : "\u767b\u5f55\u540e\u53ef\u4ee5\u63d0\u4ea4\u53cd\u9988\uff0c\u5ba2\u670d\u56de\u590d\u4f1a\u663e\u793a\u5728\u8fd9\u91cc\u3002"), 1), vue.createElementVNode("button", {
+          class: "btn ghost sm",
+          onClick: _cache[36] || (_cache[36] = $event => accountOpen.value = true)
+        }, vue.toDisplayString(cardSession.value ? "\u53bb\u8d26\u6237" : "\u53bb\u767b\u5f55"), 1) ], 64)), feedbackCanSubmit.value ? (vue.openBlock(), 
+        vue.createElementBlock(vue.Fragment, {
+          key: 2
+        }, [ vue.createElementVNode("button", {
+          class: "fold",
+          onClick: toggleFeedbackList
+        }, [ _cache[206] || (_cache[206] = vue.createTextVNode("\u6211\u7684\u53cd\u9988", -1)), (vue.openBlock(), 
+        vue.createElementBlock("svg", {
+          class: vue.normalizeClass([ "ic sm chev", {
+            right: !feedbackListOpen.value
+          } ])
+        }, [ ..._cache[205] || (_cache[205] = [ vue.createElementVNode("use", {
+          href: "#i-chevron"
+        }, null, -1) ]) ], 2)) ]), feedbackListOpen.value ? (vue.openBlock(), vue.createElementBlock(vue.Fragment, {
+          key: 0
+        }, [ feedbackListLoading.value && !feedbackItems.value ? (vue.openBlock(), vue.createElementBlock("div", _hoisted_271, "\u8bfb\u53d6\u4e2d\u2026")) : feedbackListNote.value ? (vue.openBlock(), 
+        vue.createElementBlock("div", _hoisted_272, vue.toDisplayString(feedbackListNote.value), 1)) : feedbackItems.value && !feedbackItems.value.length ? (vue.openBlock(), 
+        vue.createElementBlock("div", _hoisted_273, "\u8fd8\u6ca1\u6709\u63d0\u4ea4\u8fc7\u53cd\u9988\u3002")) : vue.createCommentVNode("", true), (vue.openBlock(true), 
+        vue.createElementBlock(vue.Fragment, null, vue.renderList(feedbackItems.value ?? [], item => (vue.openBlock(), 
+        vue.createElementBlock("div", {
+          key: item.id,
+          class: "fb-item"
+        }, [ vue.createElementVNode("div", _hoisted_274, [ vue.createElementVNode("span", _hoisted_275, "#" + vue.toDisplayString(item.id) + " \xb7 " + vue.toDisplayString(vue.unref(protocol.FEEDBACK_KIND_LABEL)[item.kind]) + " \xb7 " + vue.toDisplayString(feedbackTime(item.createdAt)), 1), feedbackFreshIds.value.has(item.id) ? (vue.openBlock(), 
+        vue.createElementBlock("span", _hoisted_276, "\u65b0\u56de\u590d")) : !item.reply ? (vue.openBlock(), 
+        vue.createElementBlock("span", _hoisted_277, "\u5f85\u56de\u590d")) : vue.createCommentVNode("", true) ]), vue.createElementVNode("div", _hoisted_278, vue.toDisplayString(item.content), 1), item.reply ? (vue.openBlock(), 
+        vue.createElementBlock("div", _hoisted_279, "\u5ba2\u670d\uff1a" + vue.toDisplayString(item.reply), 1)) : vue.createCommentVNode("", true) ]))), 128)) ], 64)) : vue.createCommentVNode("", true) ], 64)) : vue.createCommentVNode("", true) ]), vue.createElementVNode("div", _hoisted_280, [ vue.createElementVNode("div", {
+          class: "row"
+        }, [ _cache[208] || (_cache[208] = vue.createElementVNode("span", {
           class: "ctitle"
         }, "\u8fd0\u884c\u65e5\u5fd7", -1)), vue.createElementVNode("button", {
           class: "btn ghost sm",
           onClick: clearLogs
-        }, "\u6e05\u7a7a") ]), vue.createElementVNode("div", _hoisted_263, [ (vue.openBlock(), vue.createElementBlock(vue.Fragment, null, vue.renderList(LOG_LEVELS, lvl => vue.createElementVNode("button", {
+        }, "\u6e05\u7a7a") ]), vue.createElementVNode("div", _hoisted_281, [ (vue.openBlock(), vue.createElementBlock(vue.Fragment, null, vue.renderList(LOG_LEVELS, lvl => vue.createElementVNode("button", {
           key: lvl.k,
           class: vue.normalizeClass([ "seg", {
             active: logFilter.value === lvl.k
           } ]),
           onClick: $event => logFilter.value = lvl.k
-        }, vue.toDisplayString(lvl.l), 11, _hoisted_264)), 64)) ]), filteredLogs.value.length ? (vue.openBlock(), 
-        vue.createElementBlock("ul", _hoisted_265, [ (vue.openBlock(true), vue.createElementBlock(vue.Fragment, null, vue.renderList(filteredLogs.value, (item, i) => (vue.openBlock(), 
+        }, vue.toDisplayString(lvl.l), 11, _hoisted_282)), 64)) ]), filteredLogs.value.length ? (vue.openBlock(), 
+        vue.createElementBlock("ul", _hoisted_283, [ (vue.openBlock(true), vue.createElementBlock(vue.Fragment, null, vue.renderList(filteredLogs.value, (item, i) => (vue.openBlock(), 
         vue.createElementBlock("li", {
           key: i,
           class: vue.normalizeClass([ "log-row", `log-${item.type}` ])
-        }, [ vue.createElementVNode("span", _hoisted_266, vue.toDisplayString(item.time), 1), vue.createElementVNode("span", _hoisted_267, [ vue.createTextVNode(vue.toDisplayString(item.content), 1), item.repeat > 1 ? (vue.openBlock(), 
-        vue.createElementBlock("span", _hoisted_268, " \xd7 " + vue.toDisplayString(item.repeat), 1)) : vue.createCommentVNode("", true) ]) ], 2))), 128)) ])) : (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_269, "\u6682\u65e0\u65e5\u5fd7")) ]), vue.createElementVNode("div", _hoisted_270, [ vue.createElementVNode("button", {
+        }, [ vue.createElementVNode("span", _hoisted_284, vue.toDisplayString(item.time), 1), vue.createElementVNode("span", _hoisted_285, [ vue.createTextVNode(vue.toDisplayString(item.content), 1), item.repeat > 1 ? (vue.openBlock(), 
+        vue.createElementBlock("span", _hoisted_286, " \xd7 " + vue.toDisplayString(item.repeat), 1)) : vue.createCommentVNode("", true) ]) ], 2))), 128)) ])) : (vue.openBlock(), 
+        vue.createElementBlock("div", _hoisted_287, "\u6682\u65e0\u65e5\u5fd7")) ]), vue.createElementVNode("div", _hoisted_288, [ vue.createElementVNode("button", {
           class: "fold",
-          onClick: _cache[34] || (_cache[34] = $event => diagOpen.value = !diagOpen.value)
-        }, [ _cache[203] || (_cache[203] = vue.createTextVNode("\u9875\u9762\u8bca\u65ad \xb7 \u53ea\u8bc6\u522b\u4e0d\u6263\u5206", -1)), (vue.openBlock(), 
+          onClick: _cache[37] || (_cache[37] = $event => diagOpen.value = !diagOpen.value)
+        }, [ _cache[210] || (_cache[210] = vue.createTextVNode("\u9875\u9762\u8bca\u65ad \xb7 \u53ea\u8bc6\u522b\u4e0d\u6263\u5206", -1)), (vue.openBlock(), 
         vue.createElementBlock("svg", {
           class: vue.normalizeClass([ "ic sm chev", {
             right: !diagOpen.value
           } ])
-        }, [ ..._cache[202] || (_cache[202] = [ vue.createElementVNode("use", {
+        }, [ ..._cache[209] || (_cache[209] = [ vue.createElementVNode("use", {
           href: "#i-chevron"
         }, null, -1) ]) ], 2)) ]), diagOpen.value ? (vue.openBlock(), vue.createElementBlock(vue.Fragment, {
           key: 0
@@ -20366,49 +21030,49 @@
           class: "btn ghost sm",
           disabled: busy.value,
           onClick: runDiag
-        }, "\u8fd0\u884c\u8bca\u65ad", 8, _hoisted_271), diag.value ? (vue.openBlock(), vue.createElementBlock("div", _hoisted_272, [ vue.createTextVNode(vue.toDisplayString(diag.value.matched ? `\u547d\u4e2d${platformLabel.value} \xb7 \u6293\u5230 ${diag.value.count} \u9898 \xb7 \u56fe\u7247 ${diag.value.imageCount} \u5f20 \xb7 \u6536\u5f55 ${diag.value.harvestedCount} \u9898` : "\u672a\u547d\u4e2d\u5f53\u524d\u9875") + " ", 1), (vue.openBlock(true), 
+        }, "\u8fd0\u884c\u8bca\u65ad", 8, _hoisted_289), diag.value ? (vue.openBlock(), vue.createElementBlock("div", _hoisted_290, [ vue.createTextVNode(vue.toDisplayString(diag.value.matched ? `\u547d\u4e2d${platformLabel.value} \xb7 \u6293\u5230 ${diag.value.count} \u9898 \xb7 \u56fe\u7247 ${diag.value.imageCount} \u5f20 \xb7 \u6536\u5f55 ${diag.value.harvestedCount} \u9898` : "\u672a\u547d\u4e2d\u5f53\u524d\u9875") + " ", 1), (vue.openBlock(true), 
         vue.createElementBlock(vue.Fragment, null, vue.renderList(diag.value.items, (it, i) => (vue.openBlock(), 
         vue.createElementBlock("div", {
           key: i
         }, vue.toDisplayString(i + 1) + ". [" + vue.toDisplayString(it.type) + "] " + vue.toDisplayString(it.decodeFailed ? "\u89e3\u7801\u5931\u8d25" : it.stemPreview) + " \xb7 " + vue.toDisplayString(it.optionCount) + " \u9009\u9879", 1))), 128)), diag.value.ruleFlow && diag.value.ruleFlow.status === "ok" ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_273, "\u89c4\u5219\u8bca\u65ad " + vue.toDisplayString(JSON.stringify(diag.value.ruleFlow.value)), 1)) : diag.value.ruleFlow && diag.value.ruleFlow.status === "failed" ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_274, "\u89c4\u5219\u8bca\u65ad\u5931\u8d25 \xb7 " + vue.toDisplayString(diag.value.ruleFlow.error), 1)) : vue.createCommentVNode("", true) ])) : (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_275, "\u70b9\u300c\u8fd0\u884c\u8bca\u65ad\u300d\u8bc6\u522b\u5f53\u524d\u9875")) ], 64)) : vue.createCommentVNode("", true), vue.createElementVNode("button", {
+        vue.createElementBlock("div", _hoisted_291, "\u89c4\u5219\u8bca\u65ad " + vue.toDisplayString(JSON.stringify(diag.value.ruleFlow.value)), 1)) : diag.value.ruleFlow && diag.value.ruleFlow.status === "failed" ? (vue.openBlock(), 
+        vue.createElementBlock("div", _hoisted_292, "\u89c4\u5219\u8bca\u65ad\u5931\u8d25 \xb7 " + vue.toDisplayString(diag.value.ruleFlow.error), 1)) : vue.createCommentVNode("", true) ])) : (vue.openBlock(), 
+        vue.createElementBlock("div", _hoisted_293, "\u70b9\u300c\u8fd0\u884c\u8bca\u65ad\u300d\u8bc6\u522b\u5f53\u524d\u9875")) ], 64)) : vue.createCommentVNode("", true), vue.createElementVNode("button", {
           class: "fold",
-          onClick: _cache[35] || (_cache[35] = $event => ruleMetaOpen.value = !ruleMetaOpen.value)
-        }, [ _cache[205] || (_cache[205] = vue.createTextVNode("\u89c4\u5219\u660e\u7ec6", -1)), (vue.openBlock(), 
+          onClick: _cache[38] || (_cache[38] = $event => ruleMetaOpen.value = !ruleMetaOpen.value)
+        }, [ _cache[212] || (_cache[212] = vue.createTextVNode("\u89c4\u5219\u660e\u7ec6", -1)), (vue.openBlock(), 
         vue.createElementBlock("svg", {
           class: vue.normalizeClass([ "ic sm chev", {
             right: !ruleMetaOpen.value
           } ])
-        }, [ ..._cache[204] || (_cache[204] = [ vue.createElementVNode("use", {
+        }, [ ..._cache[211] || (_cache[211] = [ vue.createElementVNode("use", {
           href: "#i-chevron"
         }, null, -1) ]) ], 2)) ]), ruleMetaOpen.value && ruleDiag.value ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_276, [ vue.createElementVNode("div", _hoisted_277, [ _cache[206] || (_cache[206] = vue.createElementVNode("span", {
+        vue.createElementBlock("div", _hoisted_294, [ vue.createElementVNode("div", _hoisted_295, [ _cache[213] || (_cache[213] = vue.createElementVNode("span", {
           class: "rule-key"
-        }, "hash", -1)), vue.createElementVNode("span", _hoisted_278, vue.toDisplayString(ruleDiag.value.contentHash), 1) ]), ruleDiag.value.release ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_279, [ _cache[207] || (_cache[207] = vue.createElementVNode("span", {
+        }, "hash", -1)), vue.createElementVNode("span", _hoisted_296, vue.toDisplayString(ruleDiag.value.contentHash), 1) ]), ruleDiag.value.release ? (vue.openBlock(), 
+        vue.createElementBlock("div", _hoisted_297, [ _cache[214] || (_cache[214] = vue.createElementVNode("span", {
           class: "rule-key"
-        }, "release", -1)), vue.createElementVNode("span", _hoisted_280, [ vue.createTextVNode(vue.toDisplayString(ruleDiag.value.release.releaseId) + " \xb7 bucket " + vue.toDisplayString(ruleDiag.value.release.cohortBucket), 1), vue.unref(protocol.isRuleCandidateTestDelivery)(ruleDiag.value.release) ? (vue.openBlock(), 
+        }, "release", -1)), vue.createElementVNode("span", _hoisted_298, [ vue.createTextVNode(vue.toDisplayString(ruleDiag.value.release.releaseId) + " \xb7 bucket " + vue.toDisplayString(ruleDiag.value.release.cohortBucket), 1), vue.unref(protocol.isRuleCandidateTestDelivery)(ruleDiag.value.release) ? (vue.openBlock(), 
         vue.createElementBlock(vue.Fragment, {
           key: 0
         }, [ vue.createTextVNode(" \xb7 \u6d4b\u8bd5\u8bbe\u5907\u56fa\u5b9a\u547d\u4e2d") ], 64)) : vue.createCommentVNode("", true) ]) ])) : vue.createCommentVNode("", true), ruleDiag.value.candidateVersion ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_281, [ _cache[208] || (_cache[208] = vue.createElementVNode("span", {
+        vue.createElementBlock("div", _hoisted_299, [ _cache[215] || (_cache[215] = vue.createElementVNode("span", {
           class: "rule-key"
-        }, "candidate", -1)), vue.createElementVNode("span", _hoisted_282, vue.toDisplayString(ruleDiag.value.candidateVersion), 1) ])) : vue.createCommentVNode("", true), ruleDiag.value.lastKnownGoodVersion ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_283, [ _cache[209] || (_cache[209] = vue.createElementVNode("span", {
+        }, "candidate", -1)), vue.createElementVNode("span", _hoisted_300, vue.toDisplayString(ruleDiag.value.candidateVersion), 1) ])) : vue.createCommentVNode("", true), ruleDiag.value.lastKnownGoodVersion ? (vue.openBlock(), 
+        vue.createElementBlock("div", _hoisted_301, [ _cache[216] || (_cache[216] = vue.createElementVNode("span", {
           class: "rule-key"
-        }, "\u4e0a\u6b21\u53ef\u7528", -1)), vue.createElementVNode("span", _hoisted_284, vue.toDisplayString(ruleDiag.value.lastKnownGoodVersion), 1) ])) : vue.createCommentVNode("", true) ])) : ruleMetaOpen.value ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_285, "\u672c\u6b21\u4f1a\u8bdd\u8fd8\u6ca1\u6709\u5339\u914d\u5230\u89c4\u5219\u3002")) : vue.createCommentVNode("", true) ]) ], 64)) : vue.createCommentVNode("", true) ], 4), vue.createElementVNode("div", _hoisted_286, [ tab.value === "home" ? (vue.openBlock(), 
+        }, "\u4e0a\u6b21\u53ef\u7528", -1)), vue.createElementVNode("span", _hoisted_302, vue.toDisplayString(ruleDiag.value.lastKnownGoodVersion), 1) ])) : vue.createCommentVNode("", true) ])) : ruleMetaOpen.value ? (vue.openBlock(), 
+        vue.createElementBlock("div", _hoisted_303, "\u672c\u6b21\u4f1a\u8bdd\u8fd8\u6ca1\u6709\u5339\u914d\u5230\u89c4\u5219\u3002")) : vue.createCommentVNode("", true) ]) ], 64)) : vue.createCommentVNode("", true) ], 4), vue.createElementVNode("div", _hoisted_304, [ tab.value === "home" ? (vue.openBlock(), 
         vue.createElementBlock(vue.Fragment, {
           key: 0
-        }, [ detectedCount.value ? (vue.openBlock(), vue.createElementBlock("div", _hoisted_287, [ vue.createElementVNode("div", _hoisted_288, [ _cache[210] || (_cache[210] = vue.createElementVNode("span", {
+        }, [ detectedCount.value ? (vue.openBlock(), vue.createElementBlock("div", _hoisted_305, [ vue.createElementVNode("div", _hoisted_306, [ _cache[217] || (_cache[217] = vue.createElementVNode("span", {
           class: "k"
-        }, "\u5c06\u56de\u586b", -1)), vue.createElementVNode("b", null, "\u6700\u591a " + vue.toDisplayString(detectedCount.value) + " \u9898", 1) ]), vue.createElementVNode("div", _hoisted_289, [ _cache[211] || (_cache[211] = vue.createElementVNode("span", {
+        }, "\u5c06\u56de\u586b", -1)), vue.createElementVNode("b", null, "\u6700\u591a " + vue.toDisplayString(detectedCount.value) + " \u9898", 1) ]), vue.createElementVNode("div", _hoisted_307, [ _cache[218] || (_cache[218] = vue.createElementVNode("span", {
           class: "k"
-        }, "\u9884\u8ba1\u6263\u5206", -1)), vue.createElementVNode("b", null, "\u2264 " + vue.toDisplayString(detectedCount.value) + " \u5206", 1), _cache[212] || (_cache[212] = vue.createElementVNode("span", {
+        }, "\u9884\u8ba1\u6263\u5206", -1)), vue.createElementVNode("b", null, "\u2264 " + vue.toDisplayString(detectedCount.value) + " \u5206", 1), _cache[219] || (_cache[219] = vue.createElementVNode("span", {
           class: "cap-mute"
-        }, "\u547d\u4e2d\u624d\u6263", -1)) ]), _cache[213] || (_cache[213] = vue.createElementVNode("div", {
+        }, "\u547d\u4e2d\u624d\u6263", -1)) ]), _cache[220] || (_cache[220] = vue.createElementVNode("div", {
           class: "prow"
         }, [ vue.createElementVNode("span", {
           class: "k"
@@ -20418,15 +21082,15 @@
           class: "btn block",
           disabled: busy.value,
           onClick: start
-        }, "\u5f00\u59cb\u7b54\u9898", 8, _hoisted_290)) : (vue.openBlock(), vue.createElementBlock("button", {
+        }, "\u5f00\u59cb\u7b54\u9898", 8, _hoisted_308)) : (vue.openBlock(), vue.createElementBlock("button", {
           key: 2,
           class: "btn ghost block",
           disabled: busy.value,
-          onClick: _cache[36] || (_cache[36] = $event => detectQuestions())
-        }, "\u91cd\u65b0\u8bc6\u522b\u672c\u9875", 8, _hoisted_291)) ], 64)) : tab.value === "ask" ? (vue.openBlock(), 
+          onClick: _cache[39] || (_cache[39] = $event => detectQuestions())
+        }, "\u91cd\u65b0\u8bc6\u522b\u672c\u9875", 8, _hoisted_309)) ], 64)) : tab.value === "ask" ? (vue.openBlock(), 
         vue.createElementBlock(vue.Fragment, {
           key: 1
-        }, [ list.value.length ? (vue.openBlock(), vue.createElementBlock("div", _hoisted_292, [ vue.createElementVNode("span", _hoisted_293, vue.toDisplayString(tip.value), 1), vue.createElementVNode("div", _hoisted_294, [ (vue.openBlock(true), 
+        }, [ list.value.length ? (vue.openBlock(), vue.createElementBlock("div", _hoisted_310, [ vue.createElementVNode("span", _hoisted_311, vue.toDisplayString(tip.value), 1), vue.createElementVNode("div", _hoisted_312, [ (vue.openBlock(true), 
         vue.createElementBlock(vue.Fragment, null, vue.renderList(list.value, (it, i) => (vue.openBlock(), 
         vue.createElementBlock("i", {
           key: i,
@@ -20434,14 +21098,14 @@
             on: it.status !== "pending"
           })
         }, null, 2))), 128)) ]) ])) : vue.createCommentVNode("", true), hasFeature("answer") ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_295, [ vue.createElementVNode("button", {
+        vue.createElementBlock("div", _hoisted_313, [ vue.createElementVNode("button", {
           class: "btn",
           style: {
             flex: "1"
           },
           disabled: busy.value,
           onClick: start
-        }, "\u5f00\u59cb\u7b54\u9898", 8, _hoisted_296), busy.value ? (vue.openBlock(), vue.createElementBlock("button", {
+        }, "\u5f00\u59cb\u7b54\u9898", 8, _hoisted_314), busy.value ? (vue.openBlock(), vue.createElementBlock("button", {
           key: 0,
           class: "btn ghost",
           style: {
@@ -20458,7 +21122,7 @@
         }, "\u91cd\u65b0\u7b54\u9898")) ])) : vue.createCommentVNode("", true) ], 64)) : tab.value === "system" && systemSub.value === "cache" ? (vue.openBlock(), 
         vue.createElementBlock(vue.Fragment, {
           key: 2
-        }, [ cacheImportPreview.value ? (vue.openBlock(), vue.createElementBlock("div", _hoisted_297, [ vue.createElementVNode("button", {
+        }, [ cacheImportPreview.value ? (vue.openBlock(), vue.createElementBlock("div", _hoisted_315, [ vue.createElementVNode("button", {
           class: "btn ghost",
           style: {
             flex: "1"
@@ -20471,19 +21135,19 @@
           },
           onClick: confirmImport
         }, "\u5bfc\u5165 " + vue.toDisplayString(cacheImportPreview.value.fileCount) + " \u6761", 1) ])) : cacheClearPending.value ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_298, [ vue.createElementVNode("button", {
+        vue.createElementBlock("div", _hoisted_316, [ vue.createElementVNode("button", {
           class: "btn ghost",
           style: {
             flex: "1"
           },
-          onClick: _cache[37] || (_cache[37] = $event => cacheClearPending.value = false)
+          onClick: _cache[40] || (_cache[40] = $event => cacheClearPending.value = false)
         }, "\u53d6\u6d88"), vue.createElementVNode("button", {
           class: "btn ghost danger",
           style: {
             flex: "2"
           },
           onClick: clearCacheAll
-        }, "\u786e\u8ba4\u6e05\u7a7a") ])) : cacheEntries.value.length ? (vue.openBlock(), vue.createElementBlock("div", _hoisted_299, [ vue.createElementVNode("button", {
+        }, "\u786e\u8ba4\u6e05\u7a7a") ])) : cacheEntries.value.length ? (vue.openBlock(), vue.createElementBlock("div", _hoisted_317, [ vue.createElementVNode("button", {
           class: "btn ghost",
           style: {
             flex: "1"
@@ -20505,7 +21169,7 @@
           rel: "noopener noreferrer"
         }, "\u89e3\u6790\u5bfc\u5165"), vue.createElementVNode("button", {
           class: "btn ghost danger",
-          onClick: _cache[38] || (_cache[38] = $event => cacheClearPending.value = true)
+          onClick: _cache[41] || (_cache[41] = $event => cacheClearPending.value = true)
         }, "\u6e05\u7a7a") ])) : vue.createCommentVNode("", true), cacheEntries.value.length && !cacheImportPreview.value && !cacheClearPending.value ? (vue.openBlock(), 
         vue.createElementBlock("a", {
           key: 3,
@@ -20522,7 +21186,7 @@
         }, "\u5bfc\u51fa\u8bca\u65ad\uff08\u65e5\u5fd7 + \u89c4\u5219\u4fe1\u606f\uff09"), vue.createElementVNode("button", {
           class: "btn ghost block",
           onClick: exportPageSnapshot
-        }, "\u5bfc\u51fa\u9875\u9762\u5feb\u7167"), _cache[214] || (_cache[214] = vue.createElementVNode("div", {
+        }, "\u5bfc\u51fa\u9875\u9762\u5feb\u7167"), _cache[221] || (_cache[221] = vue.createElementVNode("div", {
           class: "cap-mute"
         }, "\u9875\u9762\u7ed3\u6784\u7684\u5b58\u6863\uff0c\u7528\u4e8e\u590d\u73b0\u95ee\u9898\uff1b\u59d3\u540d\u3001\u5b66\u53f7\u3001\u4ee4\u724c\u7b49\u5df2\u81ea\u52a8\u906e\u76d6\u3002", -1)), vue.unref(IS_DEV) ? (vue.openBlock(), 
         vue.createElementBlock("button", {
@@ -20530,7 +21194,7 @@
           class: "btn ghost danger block",
           disabled: ruleUpdating.value,
           onClick: resetRuleStorageAndReload
-        }, " \u91cd\u7f6e\u89c4\u5219\u6570\u636e\u5e76\u5237\u65b0\uff08dev\uff09 ", 8, _hoisted_300)) : vue.createCommentVNode("", true) ], 64)) : vue.createCommentVNode("", true), vue.createElementVNode("div", _hoisted_301, [ vue.createElementVNode("span", _hoisted_302, "v" + vue.toDisplayString(vue.unref(SCRIPT_VERSION)) + " \xb7 " + vue.toDisplayString(ruleVersionLabel.value), 1), _cache[215] || (_cache[215] = vue.createElementVNode("span", {
+        }, " \u91cd\u7f6e\u89c4\u5219\u6570\u636e\u5e76\u5237\u65b0\uff08dev\uff09 ", 8, _hoisted_318)) : vue.createCommentVNode("", true) ], 64)) : vue.createCommentVNode("", true), vue.createElementVNode("div", _hoisted_319, [ vue.createElementVNode("span", _hoisted_320, "v" + vue.toDisplayString(vue.unref(SCRIPT_VERSION)) + " \xb7 " + vue.toDisplayString(ruleVersionLabel.value), 1), _cache[222] || (_cache[222] = vue.createElementVNode("span", {
           class: "luokuan"
         }, "\u95ee\uff0c\u5fc5\u6709\u7b54\u3002", -1)) ]) ]), vue.createElementVNode("button", {
           class: "grip",
@@ -20541,7 +21205,7 @@
           onPointerup: finishResize,
           onPointercancel: finishResize,
           onLostpointercapture: finishResize
-        }, [ ..._cache[216] || (_cache[216] = [ vue.createElementVNode("svg", {
+        }, [ ..._cache[223] || (_cache[223] = [ vue.createElementVNode("svg", {
           viewBox: "0 0 12 12",
           "aria-hidden": "true"
         }, [ vue.createElementVNode("path", {
@@ -20551,38 +21215,38 @@
           "stroke-width": "1.4",
           "stroke-linecap": "round"
         }) ], -1) ]) ], 32), accountOpen.value ? (vue.openBlock(), vue.createElementBlock("div", {
-          key: 3,
+          key: 4,
           class: "scrim",
           onClick: closeAccount
-        })) : vue.createCommentVNode("", true), accountOpen.value ? (vue.openBlock(), vue.createElementBlock("div", _hoisted_303, [ !loggedIn.value ? (vue.openBlock(), 
+        })) : vue.createCommentVNode("", true), accountOpen.value ? (vue.openBlock(), vue.createElementBlock("div", _hoisted_321, [ !loggedIn.value ? (vue.openBlock(), 
         vue.createElementBlock(vue.Fragment, {
           key: 0
-        }, [ _cache[220] || (_cache[220] = vue.createElementVNode("div", {
+        }, [ _cache[227] || (_cache[227] = vue.createElementVNode("div", {
           class: "ctitle"
-        }, "\u767b\u5f55", -1)), vue.createElementVNode("div", _hoisted_304, [ vue.createElementVNode("button", {
+        }, "\u767b\u5f55", -1)), vue.createElementVNode("div", _hoisted_322, [ vue.createElementVNode("button", {
           class: vue.normalizeClass([ "btn sm", {
             ghost: authMode.value !== "account"
           } ]),
           disabled: authing.value,
-          onClick: _cache[39] || (_cache[39] = $event => {
+          onClick: _cache[42] || (_cache[42] = $event => {
             authMode.value = "account";
             authMsg.value = "";
           })
-        }, " \u8d26\u53f7\u767b\u5f55 ", 10, _hoisted_305), vue.createElementVNode("button", {
+        }, " \u8d26\u53f7\u767b\u5f55 ", 10, _hoisted_323), vue.createElementVNode("button", {
           class: vue.normalizeClass([ "btn sm", {
             ghost: authMode.value !== "card"
           } ]),
           disabled: authing.value,
-          onClick: _cache[40] || (_cache[40] = $event => {
+          onClick: _cache[43] || (_cache[43] = $event => {
             authMode.value = "card";
             authMsg.value = "";
           })
-        }, " \u5361\u5bc6\u76f4\u8fde ", 10, _hoisted_306) ]), authMode.value === "card" ? (vue.openBlock(), 
+        }, " \u5361\u5bc6\u76f4\u8fde ", 10, _hoisted_324) ]), authMode.value === "card" ? (vue.openBlock(), 
         vue.createElementBlock(vue.Fragment, {
           key: 0
         }, [ vue.withDirectives(vue.createElementVNode("input", {
           class: "in",
-          "onUpdate:modelValue": _cache[41] || (_cache[41] = $event => cardLoginCode.value = $event),
+          "onUpdate:modelValue": _cache[44] || (_cache[44] = $event => cardLoginCode.value = $event),
           placeholder: "\u8f93\u5165\u5361\u5bc6",
           autocomplete: "off",
           onKeyup: vue.withKeys(doCardAuth, [ "enter" ])
@@ -20590,59 +21254,59 @@
           class: "btn",
           disabled: authing.value,
           onClick: doCardAuth
-        }, vue.toDisplayString(authing.value ? "\u9a8c\u8bc1\u4e2d\u2026" : "\u8fdb\u5165"), 9, _hoisted_307), _cache[217] || (_cache[217] = vue.createElementVNode("div", {
+        }, vue.toDisplayString(authing.value ? "\u9a8c\u8bc1\u4e2d\u2026" : "\u8fdb\u5165"), 9, _hoisted_325), _cache[224] || (_cache[224] = vue.createElementVNode("div", {
           class: "cap-mute"
         }, "\u5361\u5bc6\u4f59\u989d\u4f1a\u5728\u65b0\u7ebf\u4e0e\u8001\u7ebf\u5171\u7528\uff0c\u8017\u5c3d\u524d\u65e0\u9700\u5151\u6362\u5230\u8d26\u53f7\u3002", -1)) ], 64)) : (vue.openBlock(), 
         vue.createElementBlock(vue.Fragment, {
           key: 1
         }, [ vue.withDirectives(vue.createElementVNode("input", {
           class: "in",
-          "onUpdate:modelValue": _cache[42] || (_cache[42] = $event => username.value = $event),
+          "onUpdate:modelValue": _cache[45] || (_cache[45] = $event => username.value = $event),
           placeholder: "\u7528\u6237\u540d\u6216\u90ae\u7bb1"
         }, null, 512), [ [ vue.vModelText, username.value ] ]), vue.withDirectives(vue.createElementVNode("input", {
           class: "in",
-          "onUpdate:modelValue": _cache[43] || (_cache[43] = $event => password.value = $event),
+          "onUpdate:modelValue": _cache[46] || (_cache[46] = $event => password.value = $event),
           type: "password",
           placeholder: "\u5bc6\u7801",
-          onKeyup: _cache[44] || (_cache[44] = vue.withKeys($event => doAuth("login"), [ "enter" ]))
+          onKeyup: _cache[47] || (_cache[47] = vue.withKeys($event => doAuth("login"), [ "enter" ]))
         }, null, 544), [ [ vue.vModelText, password.value ] ]), vue.withDirectives(vue.createElementVNode("input", {
           class: "in",
-          "onUpdate:modelValue": _cache[45] || (_cache[45] = $event => email.value = $event),
+          "onUpdate:modelValue": _cache[48] || (_cache[48] = $event => email.value = $event),
           type: "email",
           placeholder: "\u90ae\u7bb1 \u9009\u586b\uff0c\u53ef\u7528\u4e8e\u767b\u5f55\u4e0e\u627e\u56de\u5bc6\u7801"
-        }, null, 512), [ [ vue.vModelText, email.value ] ]), vue.createElementVNode("div", _hoisted_308, [ vue.createElementVNode("button", {
+        }, null, 512), [ [ vue.vModelText, email.value ] ]), vue.createElementVNode("div", _hoisted_326, [ vue.createElementVNode("button", {
           class: "btn",
           style: {
             flex: "1"
           },
           disabled: authing.value,
-          onClick: _cache[46] || (_cache[46] = $event => doAuth("login"))
-        }, "\u767b\u5f55", 8, _hoisted_309), vue.createElementVNode("button", {
+          onClick: _cache[49] || (_cache[49] = $event => doAuth("login"))
+        }, "\u767b\u5f55", 8, _hoisted_327), vue.createElementVNode("button", {
           class: "btn ghost",
           style: {
             flex: "1"
           },
           disabled: authing.value,
-          onClick: _cache[47] || (_cache[47] = $event => doAuth("register"))
-        }, "\u6ce8\u518c", 8, _hoisted_310) ]), _cache[218] || (_cache[218] = vue.createElementVNode("div", {
+          onClick: _cache[50] || (_cache[50] = $event => doAuth("register"))
+        }, "\u6ce8\u518c", 8, _hoisted_328) ]), _cache[225] || (_cache[225] = vue.createElementVNode("div", {
           class: "cap-mute"
-        }, "\u6ce8\u518c\u8981\u6c42\u7528\u6237\u540d 3-32 \u4f4d\u3001\u5bc6\u7801\u81f3\u5c11 8 \u4f4d\uff1b\u767b\u5f55\u4e0d\u53d7\u6b64\u9650\uff0c\u8001\u8d26\u53f7\u7167\u539f\u6837\u586b\u3002", -1)), _cache[219] || (_cache[219] = vue.createElementVNode("div", {
+        }, "\u6ce8\u518c\u8981\u6c42\u7528\u6237\u540d 3-32 \u4f4d\u3001\u5bc6\u7801\u81f3\u5c11 8 \u4f4d\uff1b\u767b\u5f55\u4e0d\u53d7\u6b64\u9650\uff0c\u8001\u8d26\u53f7\u7167\u539f\u6837\u586b\u3002", -1)), _cache[226] || (_cache[226] = vue.createElementVNode("div", {
           class: "cap-mute"
         }, "\u90ae\u7bb1\u4e0d\u586b\u4e5f\u80fd\u6ce8\u518c\u3002\u586b\u4e86\u53ef\u4ee5\u62ff\u5b83\u767b\u5f55\uff1b\u4e0d\u586b\u5219\u5fd8\u8bb0\u5bc6\u7801\u540e\u65e0\u6cd5\u627e\u56de\u3002", -1)) ], 64)), authMsg.value ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_311, vue.toDisplayString(authMsg.value), 1)) : vue.createCommentVNode("", true), _cache[221] || (_cache[221] = vue.createElementVNode("div", {
+        vue.createElementBlock("div", _hoisted_329, vue.toDisplayString(authMsg.value), 1)) : vue.createCommentVNode("", true), _cache[228] || (_cache[228] = vue.createElementVNode("div", {
           class: "cap-mute"
         }, "\u672a\u767b\u5f55\u65f6\u4ec5\u67e5\u8be2\u514d\u8d39\u9898\u5e93\u3002", -1)) ], 64)) : (vue.openBlock(), 
         vue.createElementBlock(vue.Fragment, {
           key: 1
-        }, [ vue.createElementVNode("div", _hoisted_312, [ vue.createElementVNode("span", _hoisted_313, vue.toDisplayString(avatarInitial.value), 1), vue.createElementVNode("div", _hoisted_314, [ vue.createElementVNode("div", _hoisted_315, vue.toDisplayString(accountName.value || "\u5df2\u767b\u5f55"), 1), authStale.value ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_316, vue.toDisplayString(AUTH_STALE_NOTE))) : vue.createCommentVNode("", true) ]) ]), authStale.value ? (vue.openBlock(), 
+        }, [ vue.createElementVNode("div", _hoisted_330, [ vue.createElementVNode("span", _hoisted_331, vue.toDisplayString(avatarInitial.value), 1), vue.createElementVNode("div", _hoisted_332, [ vue.createElementVNode("div", _hoisted_333, vue.toDisplayString(accountName.value || "\u5df2\u767b\u5f55"), 1), authStale.value ? (vue.openBlock(), 
+        vue.createElementBlock("div", _hoisted_334, vue.toDisplayString(AUTH_STALE_NOTE))) : vue.createCommentVNode("", true) ]) ]), authStale.value ? (vue.openBlock(), 
         vue.createElementBlock(vue.Fragment, {
           key: 0
         }, [ cardSession.value ? (vue.openBlock(), vue.createElementBlock(vue.Fragment, {
           key: 0
         }, [ vue.withDirectives(vue.createElementVNode("input", {
           class: "in",
-          "onUpdate:modelValue": _cache[48] || (_cache[48] = $event => cardLoginCode.value = $event),
+          "onUpdate:modelValue": _cache[51] || (_cache[51] = $event => cardLoginCode.value = $event),
           placeholder: "\u91cd\u65b0\u8f93\u5165\u5361\u5bc6",
           autocomplete: "off",
           onKeyup: vue.withKeys(doCardAuth, [ "enter" ])
@@ -20650,52 +21314,52 @@
           class: "btn",
           disabled: authing.value,
           onClick: doCardAuth
-        }, "\u91cd\u65b0\u9a8c\u8bc1\u5361\u5bc6", 8, _hoisted_317) ], 64)) : (vue.openBlock(), 
+        }, "\u91cd\u65b0\u9a8c\u8bc1\u5361\u5bc6", 8, _hoisted_335) ], 64)) : (vue.openBlock(), 
         vue.createElementBlock(vue.Fragment, {
           key: 1
         }, [ vue.withDirectives(vue.createElementVNode("input", {
           class: "in",
-          "onUpdate:modelValue": _cache[49] || (_cache[49] = $event => password.value = $event),
+          "onUpdate:modelValue": _cache[52] || (_cache[52] = $event => password.value = $event),
           type: "password",
           placeholder: "\u5bc6\u7801",
-          onKeyup: _cache[50] || (_cache[50] = vue.withKeys($event => doAuth("login"), [ "enter" ]))
+          onKeyup: _cache[53] || (_cache[53] = vue.withKeys($event => doAuth("login"), [ "enter" ]))
         }, null, 544), [ [ vue.vModelText, password.value ] ]), vue.createElementVNode("button", {
           class: "btn",
           disabled: authing.value,
-          onClick: _cache[51] || (_cache[51] = $event => doAuth("login"))
-        }, "\u91cd\u65b0\u767b\u5f55", 8, _hoisted_318) ], 64)), authMsg.value ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_319, vue.toDisplayString(authMsg.value), 1)) : vue.createCommentVNode("", true) ], 64)) : vue.createCommentVNode("", true), vue.createElementVNode("div", _hoisted_320, [ _cache[222] || (_cache[222] = vue.createElementVNode("span", {
+          onClick: _cache[54] || (_cache[54] = $event => doAuth("login"))
+        }, "\u91cd\u65b0\u767b\u5f55", 8, _hoisted_336) ], 64)), authMsg.value ? (vue.openBlock(), 
+        vue.createElementBlock("div", _hoisted_337, vue.toDisplayString(authMsg.value), 1)) : vue.createCommentVNode("", true) ], 64)) : vue.createCommentVNode("", true), vue.createElementVNode("div", _hoisted_338, [ _cache[229] || (_cache[229] = vue.createElementVNode("span", {
           class: "lbl"
-        }, "\u79ef\u5206\u4f59\u989d", -1)), balance.value != null ? (vue.openBlock(), vue.createElementBlock("div", _hoisted_321, [ vue.createElementVNode("span", _hoisted_322, vue.toDisplayString(balance.value), 1) ])) : (vue.openBlock(), 
-        vue.createElementBlock("span", _hoisted_323, "\u8bfb\u53d6\u4e2d\u2026")) ]), !cardSession.value && emailBound.value === false ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_324, " \u8fd9\u4e2a\u8d26\u53f7\u6ca1\u6709\u7ed1\u5b9a\u90ae\u7bb1\uff0c\u5fd8\u8bb0\u5bc6\u7801\u540e\u65e0\u6cd5\u81ea\u52a9\u627e\u56de\u3002 ")) : vue.createCommentVNode("", true), !cardSession.value ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_325, [ vue.withDirectives(vue.createElementVNode("input", {
+        }, "\u79ef\u5206\u4f59\u989d", -1)), balance.value != null ? (vue.openBlock(), vue.createElementBlock("div", _hoisted_339, [ vue.createElementVNode("span", _hoisted_340, vue.toDisplayString(balance.value), 1) ])) : (vue.openBlock(), 
+        vue.createElementBlock("span", _hoisted_341, "\u8bfb\u53d6\u4e2d\u2026")) ]), !cardSession.value && emailBound.value === false ? (vue.openBlock(), 
+        vue.createElementBlock("div", _hoisted_342, " \u8fd9\u4e2a\u8d26\u53f7\u6ca1\u6709\u7ed1\u5b9a\u90ae\u7bb1\uff0c\u5fd8\u8bb0\u5bc6\u7801\u540e\u65e0\u6cd5\u81ea\u52a9\u627e\u56de\u3002 ")) : vue.createCommentVNode("", true), !cardSession.value ? (vue.openBlock(), 
+        vue.createElementBlock("div", _hoisted_343, [ vue.withDirectives(vue.createElementVNode("input", {
           class: "in",
-          "onUpdate:modelValue": _cache[52] || (_cache[52] = $event => cardCode.value = $event),
+          "onUpdate:modelValue": _cache[55] || (_cache[55] = $event => cardCode.value = $event),
           placeholder: "\u8f93\u5165\u5361\u5bc6",
           onKeyup: vue.withKeys(doRedeem, [ "enter" ])
         }, null, 544), [ [ vue.vModelText, cardCode.value ] ]), vue.createElementVNode("button", {
           class: "btn",
           disabled: !cardCode.value.trim() || redeeming.value,
           onClick: doRedeem
-        }, vue.toDisplayString(redeeming.value ? "\u5151\u6362\u4e2d\u2026" : "\u5151\u6362"), 9, _hoisted_326) ])) : (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_327, "\u5361\u5bc6\u76f4\u8fde\u4f59\u989d\u53ef\u5728\u65b0\u7ebf\u4e0e\u8001\u7ebf\u76f4\u63a5\u4f7f\u7528\uff1b\u8981\u5151\u6362\u5230\u8d26\u53f7\uff0c\u5148\u9000\u51fa\u5361\u5bc6\u76f4\u8fde\u3002")), redeemNote.value ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_328, vue.toDisplayString(redeemNote.value), 1)) : vue.createCommentVNode("", true), _cache[223] || (_cache[223] = vue.createElementVNode("div", {
+        }, vue.toDisplayString(redeeming.value ? "\u5151\u6362\u4e2d\u2026" : "\u5151\u6362"), 9, _hoisted_344) ])) : (vue.openBlock(), 
+        vue.createElementBlock("div", _hoisted_345, "\u5361\u5bc6\u76f4\u8fde\u4f59\u989d\u53ef\u5728\u65b0\u7ebf\u4e0e\u8001\u7ebf\u76f4\u63a5\u4f7f\u7528\uff1b\u8981\u5151\u6362\u5230\u8d26\u53f7\uff0c\u5148\u9000\u51fa\u5361\u5bc6\u76f4\u8fde\u3002")), redeemNote.value ? (vue.openBlock(), 
+        vue.createElementBlock("div", _hoisted_346, vue.toDisplayString(redeemNote.value), 1)) : vue.createCommentVNode("", true), _cache[230] || (_cache[230] = vue.createElementVNode("div", {
           class: "cap-mute"
-        }, "\u547d\u4e2d\u624d\u8ba1\u5206\uff0c\u672a\u547d\u4e2d\u4e0d\u6263\u5206\uff1b\u540c\u4e00\u9898\u91cd\u8dd1\u4e0d\u91cd\u590d\u6263\u5206\u3002", -1)), vue.createElementVNode("div", _hoisted_329, [ vue.createElementVNode("span", _hoisted_330, vue.toDisplayString(accountName.value), 1), vue.createElementVNode("button", {
+        }, "\u547d\u4e2d\u624d\u8ba1\u5206\uff0c\u672a\u547d\u4e2d\u4e0d\u6263\u5206\uff1b\u540c\u4e00\u9898\u91cd\u8dd1\u4e0d\u91cd\u590d\u6263\u5206\u3002", -1)), vue.createElementVNode("div", _hoisted_347, [ vue.createElementVNode("span", _hoisted_348, vue.toDisplayString(accountName.value), 1), vue.createElementVNode("button", {
           class: "btn danger sm",
           onClick: logout
         }, "\u9000\u51fa\u767b\u5f55") ]) ], 64)) ])) : vue.createCommentVNode("", true), captchaOpen.value ? (vue.openBlock(), 
-        vue.createElementBlock("div", _hoisted_331, [ vue.createElementVNode("div", _hoisted_332, [ vue.createElementVNode("div", {
+        vue.createElementBlock("div", _hoisted_349, [ vue.createElementVNode("div", _hoisted_350, [ vue.createElementVNode("div", {
           class: "row"
-        }, [ _cache[225] || (_cache[225] = vue.createElementVNode("span", {
+        }, [ _cache[232] || (_cache[232] = vue.createElementVNode("span", {
           class: "ctitle"
         }, "\u5b8c\u6210\u4eba\u673a\u9a8c\u8bc1", -1)), vue.createElementVNode("button", {
           class: "x",
           type: "button",
           "aria-label": "\u53d6\u6d88\u4eba\u673a\u9a8c\u8bc1",
           onClick: cancelCaptcha
-        }, [ ..._cache[224] || (_cache[224] = [ vue.createElementVNode("svg", {
+        }, [ ..._cache[231] || (_cache[231] = [ vue.createElementVNode("svg", {
           class: "ic"
         }, [ vue.createElementVNode("use", {
           href: "#i-minus"
@@ -20707,14 +21371,14 @@
           title: "\u7231\u95ee\u7b54\u6ce8\u518c\u4eba\u673a\u9a8c\u8bc1",
           sandbox: "allow-scripts allow-same-origin",
           onLoad: onCaptchaFrameLoad
-        }, null, 544), _cache[226] || (_cache[226] = vue.createElementVNode("div", {
+        }, null, 544), _cache[233] || (_cache[233] = vue.createElementVNode("div", {
           class: "cap-mute"
         }, "\u9a8c\u8bc1\u7ed3\u679c\u53ea\u968f\u52a0\u5bc6\u6ce8\u518c\u8bf7\u6c42\u53d1\u9001\u3002", -1)) ]) ])) : vue.createCommentVNode("", true) ], 4));
       };
     }
   });
 
-  const PANEL_STYLE = `\n:host, .aiask-root {\n  --acc: #1e478f;\n  --acc-tint: color-mix(in srgb, var(--acc) 9%, #fff);\n  --ink: #171a21; --body: #4b5059; --mute: #8b909b;\n  --line: #e6e8ec; --line-strong: #aab0ba;\n  --canvas: #fff; --soft: #f6f7f9;\n  --err: #c8322f;\n  --mono: "JetBrains Mono","IBM Plex Mono","Geist Mono",ui-monospace,SFMono-Regular,Menlo,monospace;\n  --sans: "Inter","Geist",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;\n  --zhu: #c7391b;\n  --serif: "Songti SC","Noto Serif SC","SimSun",serif;\n  font-family: var(--sans);\n  font-feature-settings: "ss01","ss02","cv01","tnum";\n  font-variant-numeric: tabular-nums;\n  color: var(--ink); -webkit-font-smoothing: antialiased;\n  \n  overflow-wrap: anywhere;\n}\n.aiask-root * { box-sizing: border-box; }\n\n\n.bubble { position: fixed; right: 16px; bottom: 16px; z-index: 2147483647; display: flex; align-items: center; gap: 8px; cursor: move; user-select: none; touch-action: none; }\n.tip { background: var(--canvas); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; color: var(--body); font: 12px/1.3 var(--mono); box-shadow: 0 1px 2px rgba(23,26,33,.05); }\n.launcher { appearance: none; position: relative; width: 44px; height: 44px; border: 0; background: transparent; cursor: move; padding: 0; display: flex; align-items: center; justify-content: center; box-shadow: none; }\n.badge { position: absolute; top: -5px; right: -5px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; background: var(--acc); color: #fff; font: 11px/18px var(--mono); text-align: center; border: 2px solid var(--canvas); box-sizing: border-box; }\n\n\n.seal { background: var(--zhu); color: #fff; display: flex; align-items: center; justify-content: center; font-family: var(--serif); font-weight: 700; flex: 0 0 auto; box-shadow: inset 0 0 0 1px rgba(255,255,255,.55); }\n.seal.s44 { width: 44px; height: 44px; border-radius: 8px; font-size: 26px; box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.55), 0 2px 6px rgba(23,26,33,.18); }\n.seal.s28 { width: 28px; height: 28px; border-radius: 5px; font-size: 17px; }\n.seal.s22 { width: 22px; height: 22px; border-radius: 4px; font-size: 14px; }\n\n\n.luokuan { font-family: var(--serif); color: var(--zhu); font-size: 11px; letter-spacing: 1px; }\n\n\n.standby-title { font-family: var(--serif); font-size: 17px; letter-spacing: 6px; color: var(--ink); }\n.standby { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 22px 0 10px; text-align: center; }\n\n\n.done-seal { position: absolute; right: 10px; top: 9px; width: 48px; height: 48px; border-radius: 9px; background: var(--zhu); color: #fff; display: flex; align-items: center; justify-content: center; font-family: var(--serif); font-weight: 700; font-size: 28px; opacity: .92; box-shadow: inset 0 0 0 2px rgba(255,255,255,.5), 0 1px 3px rgba(199,57,27,.3); animation: seal-drop .18s cubic-bezier(.22,1,.36,1) both; }\n@keyframes seal-drop {\n  from { transform: scale(1.15) rotate(0deg); opacity: 0; }\n  to { transform: scale(1) rotate(-4deg); opacity: .92; }\n}\n@media (prefers-reduced-motion: reduce) {\n  .done-seal { animation: none; transform: rotate(-4deg); }\n}\n\n\n.panel { position: fixed; right: 16px; bottom: 16px; z-index: 2147483647; width: min(340px, calc(100vw - 32px)); background: var(--canvas); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 1px 1px rgba(23,26,33,.03), 0 6px 14px -4px rgba(23,26,33,.05), 0 20px 30px -12px rgba(23,26,33,.10); }\n\n\n.head { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); cursor: move; user-select: none; touch-action: none; }\n.name { font-size: 13.5px; font-weight: 600; letter-spacing: -0.3px; white-space: nowrap; }\n.spacer { flex: 1; }\n.chip { font: 12px/1.3 var(--sans); color: var(--body); background: var(--soft); border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; white-space: nowrap; max-width: 120px; overflow: hidden; text-overflow: ellipsis; }\n.chip.mono { font-family: var(--mono); }\n.x { border: 1px solid transparent; background: none; cursor: pointer; color: var(--mute); width: 22px; height: 22px; border-radius: 6px; display: flex; align-items: center; justify-content: center; flex: 0 0 auto; padding: 0; }\n.x:hover { background: var(--soft); color: var(--ink); }\n\n\n.ava { width: 24px; height: 24px; border-radius: 5px; background: var(--ink); color: #fff; font-size: 12px; font-weight: 600; display: flex; align-items: center; justify-content: center; border: none; padding: 0; cursor: pointer; flex: 0 0 auto; font-family: var(--sans); }\n.ava.out { background: var(--canvas); color: var(--mute); border: 1px dashed var(--line-strong); font-weight: 400; }\n.ava.lg { width: 32px; height: 32px; border-radius: 6px; font-size: 15px; }\n\n\n.scrim { position: absolute; inset: 0; z-index: 8; background: rgba(23,26,33,.10); }\n.pop { position: absolute; top: 40px; right: 10px; width: 262px; z-index: 9; background: var(--canvas); border: 1px solid var(--line); border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 1px 2px rgba(23,26,33,.04), 0 10px 20px -6px rgba(23,26,33,.14); }\n.sep-top { border-top: 1px solid var(--line); padding-top: 9px; }\n\n\n.tabbar { display: flex; gap: 2px; padding: 0 8px; border-bottom: 1px solid var(--line); flex: 0 0 auto; }\n.tab { appearance: none; border: none; background: none; cursor: pointer; padding: 8px 10px; font-size: 13px; letter-spacing: -0.2px; color: var(--body); border-bottom: 2px solid transparent; margin-bottom: -1px; }\n.tab.active { color: var(--ink); font-weight: 600; border-bottom-color: var(--ink); }\n\n\n.subbar { display: flex; gap: 4px; padding: 8px 12px 0; flex: 0 0 auto; }\n.seg { appearance: none; border: 1px solid var(--line); background: var(--canvas); color: var(--body); cursor: pointer; padding: 4px 10px; font-size: 12px; border-radius: 6px; font-family: var(--sans); line-height: 1.3; }\n.seg.active { background: var(--ink); color: #fff; border-color: var(--ink); }\n.seg:hover:not(.active) { background: var(--soft); }\n\n\n.home-user { display: flex; align-items: center; gap: 8px; }\n.home-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }\n\n\n.log-filter { display: flex; flex-wrap: wrap; gap: 4px; }\n.log-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 200px; overflow-y: auto; }\n.log-row { display: flex; gap: 8px; align-items: flex-start; font-size: 12px; line-height: 1.4; padding: 4px 0; border-bottom: 1px solid var(--line); }\n.log-row:last-child { border-bottom: none; }\n.log-time { color: var(--mute); flex: 0 0 auto; }\n.log-repeat { color: var(--muted); }\n.log-msg { color: var(--body); flex: 1; min-width: 0; word-break: break-word; }\n.log-row.log-warning .log-msg { color: var(--body); }\n.log-row.log-error .log-msg { color: var(--err); }\n\n\n.rule-meta { border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }\n.rule-row { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 8px; padding: 6px 8px; border-bottom: 1px solid var(--line); font: 11.5px/1.45 var(--mono); }\n.rule-row:last-child { border-bottom: none; }\n.rule-key { color: var(--mute); }\n.rule-value { color: var(--body); overflow-wrap: anywhere; }\n\n\n.body { padding: 12px; display: flex; flex-direction: column; gap: 12px; flex: 1 1 auto; min-height: 0; max-height: min(520px, calc(100vh - 200px)); overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }\n.body::-webkit-scrollbar { width: 6px; }\n.body::-webkit-scrollbar-track { background: transparent; }\n.body::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 6px; }\n.grp { display: flex; flex-direction: column; gap: 8px; }\n.sep { border-top: 1px solid var(--line); }\n\n.gh2 { font: 11px/1.4 var(--mono); color: var(--mute); letter-spacing: .3px; }\n\n.statcard { border: 1px solid var(--line); border-radius: 6px; padding: 11px; display: flex; flex-direction: column; gap: 8px; }\n.statgrid { display: grid; grid-template-columns: auto 1fr; gap: 5px 10px; font-size: 12px; align-items: baseline; margin: 0; }\n.statgrid dt { color: var(--mute); }\n.statgrid dd { margin: 0; font-family: var(--mono); }\n\n\n.actbar { flex: 0 0 auto; border-top: 1px solid var(--line); background: var(--canvas); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }\n\n.actbar-foot { display: flex; align-items: center; justify-content: space-between; padding-right: 14px; }\n\n\n.grip { position: absolute; right: 2px; bottom: 2px; width: 16px; height: 16px; padding: 0; border: none; background: none; color: var(--line-strong); cursor: nwse-resize; touch-action: none; display: flex; align-items: center; justify-content: center; }\n.grip:hover { color: var(--mute); }\n.grip svg { width: 12px; height: 12px; display: block; }\n\n\n.fold { display: flex; align-items: center; gap: 6px; cursor: pointer; font: 12px/1.4 var(--mono); color: var(--mute); padding: 4px 6px; margin: 0 -6px; border-radius: 6px; background: none; border: none; text-align: left; width: calc(100% + 12px); }\n.fold:hover { background: var(--soft); }\n.fold .chev { margin-left: auto; color: var(--mute); transition: transform .15s ease; }\n.fold .chev.right { transform: rotate(-90deg); }\n\n\n.card { min-width: 0; border: 1px solid var(--line); border-radius: 6px; padding: 12px; display: flex; flex-direction: column; gap: 8px; background: var(--canvas); }\n\n\n.gate-h { font-size: 16px; font-weight: 600; letter-spacing: -0.4px; color: var(--ink); }\n.ctitle { font-size: 13.5px; font-weight: 600; letter-spacing: -0.2px; color: var(--ink); }\n.stem { min-width: 0; font-size: 15px; font-weight: 500; letter-spacing: -0.25px; line-height: 1.45; color: var(--ink); word-break: auto-phrase; text-wrap: pretty; }\n.question-content { max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; }\n.question-content img { display: inline-block; max-width: 100%; height: auto; object-fit: contain; vertical-align: middle; }\n.image-failed { color: var(--err); font-size: 12px; }\n.lbl { font-size: 13.5px; font-weight: 500; letter-spacing: -0.2px; }\n.locator { font-size: 12px; color: var(--body); letter-spacing: -0.1px; }\n.cap-mute { font-size: 12px; color: var(--mute); line-height: 1.45; }\n.mono { font-family: var(--mono); }\n\n\n.skip summary { cursor: pointer; list-style: none; }\n.skip summary::-webkit-details-marker { display: none; }\n.skip summary::before { content: '\u25b8 '; }\n.skip[open] summary::before { content: '\u25be '; }\n.skip div { padding-left: 12px; }\n\n\n.ic { width: 14px; height: 14px; display: block; color: currentColor; flex: 0 0 auto; }\n.ic.sm { width: 12px; height: 12px; }\n\n\n.btn { appearance: none; border: 1px solid var(--ink); background: var(--ink); color: #fff; border-radius: 6px; height: 32px; padding: 0 12px; font-size: 13.5px; font-weight: 500; letter-spacing: -0.2px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; line-height: 1; font-family: var(--sans); flex-shrink: 0; text-decoration: none; }\n.btn:hover { background: #0f1218; border-color: #0f1218; }\n.btn:disabled { opacity: .5; cursor: not-allowed; }\n.btn.ghost { background: var(--canvas); color: var(--ink); border-color: var(--line); }\n.btn.ghost:hover:not(:disabled) { background: var(--soft); border-color: var(--line-strong); }\n.btn.ghost.sub { color: var(--body); }\n.btn.danger { background: var(--canvas); color: var(--err); border-color: color-mix(in srgb, var(--err) 28%, #fff); }\n.btn.danger:hover { background: color-mix(in srgb, var(--err) 6%, #fff); }\n.btn.sm { height: 28px; padding: 0 8px; font-size: 12px; }\n.btn.block { width: 100%; }\n\n\n.in { width: 100%; height: 36px; padding: 0 12px; font-family: var(--sans); border: 1px solid var(--line); border-radius: 6px; font-size: 13.5px; letter-spacing: -0.2px; color: var(--ink); background: var(--canvas); }\n.in::placeholder { color: var(--mute); }\n.in:focus { outline: 2px solid var(--acc); outline-offset: 0; border-color: var(--acc); }\n\n\n.sel { flex: 1; height: 36px; padding: 0 8px; font-family: var(--sans); border: 1px solid var(--line); border-radius: 6px; font-size: 13.5px; color: var(--ink); background: var(--canvas); }\n.sel:focus { outline: 2px solid var(--acc); outline-offset: 0; border-color: var(--acc); }\n\n\n.captcha-cover { position: absolute; inset: 0; z-index: 20; display: grid; place-items: center; padding: 12px; background: color-mix(in srgb, var(--canvas) 94%, transparent); }\n.captcha-card { width: 100%; padding: 12px; display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--canvas); box-shadow: 0 1px 1px rgba(23,26,33,.03), 0 8px 16px -4px rgba(23,26,33,.08); }\n.captcha-frame { display: block; width: 100%; height: 150px; border: 1px solid var(--line); border-radius: 6px; background: var(--canvas); }\n\n\n.prev { border: 1px solid var(--line-strong); border-radius: 6px; background: var(--soft); padding: 9px 10px; display: flex; flex-direction: column; gap: 5px; }\n.prow { display: flex; align-items: baseline; gap: 6px; font-size: 12px; }\n.prow .k { color: var(--mute); min-width: 56px; flex: 0 0 auto; }\n.prow b { font-family: var(--mono); font-weight: 600; }\n.done { position: relative; display: flex; flex-direction: column; gap: 8px; }\n\n\n.toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }\n\n\n.prog { display: flex; align-items: center; gap: 8px; }\n.prog .stat { font-size: 12px; color: var(--body); white-space: nowrap; }\n.prog .stat b { font-family: var(--mono); font-weight: 400; color: var(--ink); }\n.ticks { flex: 1; display: flex; gap: 2px; height: 6px; }\n.ticks i { flex: 1; border-radius: 1px; background: var(--line); }\n.ticks i.on { background: var(--ink); }\n\n\n.switch-row { display: flex; align-items: center; gap: 8px; }\n.switch { width: 32px; height: 20px; border-radius: 999px; background: var(--ink); position: relative; flex: 0 0 auto; border: none; cursor: pointer; padding: 0; }\n.switch.off { background: var(--line-strong); }\n.switch > i { position: absolute; top: 2px; left: 14px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 1px rgba(23,26,33,.2); transition: left .15s ease; }\n.switch.off > i { left: 2px; }\n\n\n.tag { display: inline-flex; align-items: center; font-size: 12px; padding: 2px 8px; border-radius: 6px; line-height: 1.4; white-space: nowrap; }\n.tag.acc { background: var(--acc-tint); color: var(--acc); border: 1px solid color-mix(in srgb, var(--acc) 22%, #fff); font-family: var(--mono); }\n.tag.neutral { background: var(--soft); color: var(--body); border: 1px solid var(--line); }\n\n\n.banner { display: flex; align-items: center; gap: 8px; border-radius: 6px; padding: 8px 12px; font-size: 13px; background: var(--soft); border: 1px solid var(--line); color: var(--body); }\n\n\n.anb { display: flex; align-items: center; gap: 8px; padding: 8px 12px; font-size: 13px; background: var(--soft); border-bottom: 1px solid var(--line); color: var(--body); flex: 0 0 auto; }\n.anb .dot { width: 6px; height: 6px; border-radius: 999px; background: var(--mute); flex: 0 0 auto; }\n.anb .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }\n\n.anb.warning { border-bottom-color: var(--line-strong); }\n.anb.warning .dot { background: var(--ink); }\n.anb.warning .t { font-weight: 600; }\n.anb.critical { background: color-mix(in srgb, var(--err) 8%, #fff); border-bottom-color: color-mix(in srgb, var(--err) 26%, #fff); }\n.anb.critical .dot { background: var(--err); }\n\n.an-body { font-size: 13.5px; line-height: 1.55; color: var(--body); }\n.an-body p { margin: 6px 0; }\n.an-body a { color: var(--acc); }\n.an-body img { max-width: 100%; }\n.an-body :is(h1, h2, h3) { font-size: 14px; margin: 8px 0 4px; color: var(--ink); }\n\n\n.legend { display: flex; gap: 8px 12px; flex-wrap: wrap; }\n.legend span { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--mute); white-space: nowrap; }\n.sw { width: 10px; height: 10px; border-radius: 2px; background: var(--canvas); border: 1px solid var(--line); flex: 0 0 auto; }\n.sw.cur { box-shadow: inset 0 0 0 2px var(--acc); border-color: transparent; }\n.sw.hit { background: var(--acc-tint); border-color: var(--acc); }\n.sw.miss { background: color-mix(in srgb, var(--err) 10%, #fff); border-color: var(--err); }\n.grid { display: flex; flex-wrap: wrap; gap: 4px; }\n.cell { width: 22px; height: 22px; border: 1px solid var(--line); border-radius: 6px; background: var(--canvas); cursor: pointer; font: 12px/1 var(--mono); color: var(--body); padding: 0; display: flex; align-items: center; justify-content: center; }\n.cell.cur { box-shadow: inset 0 0 0 2px var(--acc); border-color: transparent; color: var(--ink); }\n.cell.hit { background: var(--acc-tint); border-color: var(--acc); color: var(--acc); }\n.cell.miss { color: var(--err); border-color: color-mix(in srgb, var(--err) 35%, #fff); background: color-mix(in srgb, var(--err) 6%, #fff); }\n\n\n.opts { min-width: 0; display: flex; flex-direction: column; gap: 2px; }\n.optrow { min-width: 0; display: flex; align-items: center; gap: 8px; }\n.opt { min-width: 0; flex: 1; font-size: 13.5px; color: var(--body); line-height: 1.45; letter-spacing: -0.2px; }\n.opt.hit { color: var(--acc); font-weight: 500; }\n.expand { display: inline-flex; align-items: center; gap: 4px; font: 12px/1 var(--mono); color: var(--mute); cursor: pointer; white-space: nowrap; background: none; border: none; padding: 0; }\n.question-head { min-height: 28px; }\n.stem-type { margin-right: 4px; color: var(--mute); font-weight: 400; }\n.answer-block { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; border-top: 1px solid var(--line); }\n.answer-label { font-size: 12px; color: var(--mute); }\n.answer-value { color: var(--acc); font: 500 13px/1.5 var(--mono); word-break: break-word; }\n.answer-list { display: flex; flex-direction: column; gap: 6px; }\n.answer-item { display: flex; align-items: flex-start; gap: 8px; }\n.answer-key { flex: 0 0 auto; min-width: 36px; color: var(--muted); font: 12px/1.5 var(--mono); }\n\n\n.ent { border: 1px solid var(--line); border-radius: 6px; padding: 9px 10px; display: flex; flex-direction: column; gap: 5px; }\n.ent-top { display: flex; align-items: center; gap: 6px; }\n.ent-ty { font: 10.5px/1.4 var(--mono); color: var(--body); border: 1px solid var(--line); border-radius: 3px; padding: 1px 5px; flex: 0 0 auto; }\n.ent-tm { font: 10.5px/1.4 var(--mono); color: var(--mute); margin-left: auto; }\n.ent-q { font-size: 13px; line-height: 1.45; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }\n.ent-a { font: 12.5px/1.5 var(--mono); color: var(--acc); word-break: break-word; }\n.ent-ops summary { cursor: pointer; list-style: none; }\n.ent-ops summary::-webkit-details-marker { display: none; }\n.ent-ops summary::before { content: '\u25b8 '; }\n.ent-ops[open] summary::before { content: '\u25be '; }\n.ent-ops div { padding-left: 12px; }\n.ent-del { width: 20px; height: 20px; border: none; background: none; color: var(--line-strong); cursor: pointer; padding: 0; display: flex; align-items: center; justify-content: center; border-radius: 4px; flex: 0 0 auto; }\n.ent-del:hover { background: color-mix(in srgb, var(--err) 6%, #fff); color: var(--err); }\n\n.meter { flex: 1; height: 5px; background: var(--soft); border-radius: 3px; overflow: hidden; }\n.meter i { display: block; height: 100%; background: var(--ink); }\n.meter i.over { background: var(--err); }\n\n.alert { border: 1px solid color-mix(in srgb, var(--err) 35%, #fff); background: color-mix(in srgb, var(--err) 6%, #fff); color: var(--err); border-radius: 6px; padding: 8px 10px; font-size: 12px; line-height: 1.55; }\n\n\n.row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }\n.balance { font-size: 20px; font-weight: 600; letter-spacing: -0.6px; font-family: var(--mono); color: var(--ink); }\n.range { width: 100%; accent-color: var(--ink); }\n\n.ai-discussion .discussion-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }\n.ai-discussion textarea { box-sizing: border-box; width: 100%; resize: vertical; }\n`;
+  const PANEL_STYLE = `\n:host, .aiask-root {\n  --acc: #1e478f;\n  --acc-tint: color-mix(in srgb, var(--acc) 9%, #fff);\n  --ink: #171a21; --body: #4b5059; --mute: #8b909b;\n  --line: #e6e8ec; --line-strong: #aab0ba;\n  --canvas: #fff; --soft: #f6f7f9;\n  --err: #c8322f;\n  --mono: "JetBrains Mono","IBM Plex Mono","Geist Mono",ui-monospace,SFMono-Regular,Menlo,monospace;\n  --sans: "Inter","Geist",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;\n  --zhu: #c7391b;\n  --serif: "Songti SC","Noto Serif SC","SimSun",serif;\n  font-family: var(--sans);\n  font-feature-settings: "ss01","ss02","cv01","tnum";\n  font-variant-numeric: tabular-nums;\n  color: var(--ink); -webkit-font-smoothing: antialiased;\n  \n  overflow-wrap: anywhere;\n}\n.aiask-root * { box-sizing: border-box; }\n\n\n.bubble { position: fixed; right: 16px; bottom: 16px; z-index: 2147483647; display: flex; align-items: center; gap: 8px; cursor: move; user-select: none; touch-action: none; }\n.tip { background: var(--canvas); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; color: var(--body); font: 12px/1.3 var(--mono); box-shadow: 0 1px 2px rgba(23,26,33,.05); }\n.launcher { appearance: none; position: relative; width: 44px; height: 44px; border: 0; background: transparent; cursor: move; padding: 0; display: flex; align-items: center; justify-content: center; box-shadow: none; }\n.badge { position: absolute; top: -5px; right: -5px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; background: var(--acc); color: #fff; font: 11px/18px var(--mono); text-align: center; border: 2px solid var(--canvas); box-sizing: border-box; }\n\n\n.seal { background: var(--zhu); color: #fff; display: flex; align-items: center; justify-content: center; font-family: var(--serif); font-weight: 700; flex: 0 0 auto; box-shadow: inset 0 0 0 1px rgba(255,255,255,.55); }\n.seal.s44 { width: 44px; height: 44px; border-radius: 8px; font-size: 26px; box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.55), 0 2px 6px rgba(23,26,33,.18); }\n.seal.s28 { width: 28px; height: 28px; border-radius: 5px; font-size: 17px; }\n.seal.s22 { width: 22px; height: 22px; border-radius: 4px; font-size: 14px; }\n\n\n.luokuan { font-family: var(--serif); color: var(--zhu); font-size: 11px; letter-spacing: 1px; }\n\n\n.standby-title { font-family: var(--serif); font-size: 17px; letter-spacing: 6px; color: var(--ink); }\n.standby { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 22px 0 10px; text-align: center; }\n\n\n.done-seal { position: absolute; right: 10px; top: 9px; width: 48px; height: 48px; border-radius: 9px; background: var(--zhu); color: #fff; display: flex; align-items: center; justify-content: center; font-family: var(--serif); font-weight: 700; font-size: 28px; opacity: .92; box-shadow: inset 0 0 0 2px rgba(255,255,255,.5), 0 1px 3px rgba(199,57,27,.3); animation: seal-drop .18s cubic-bezier(.22,1,.36,1) both; }\n@keyframes seal-drop {\n  from { transform: scale(1.15) rotate(0deg); opacity: 0; }\n  to { transform: scale(1) rotate(-4deg); opacity: .92; }\n}\n@media (prefers-reduced-motion: reduce) {\n  .done-seal { animation: none; transform: rotate(-4deg); }\n}\n\n\n.panel { position: fixed; right: 16px; bottom: 16px; z-index: 2147483647; width: min(340px, calc(100vw - 32px)); background: var(--canvas); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 1px 1px rgba(23,26,33,.03), 0 6px 14px -4px rgba(23,26,33,.05), 0 20px 30px -12px rgba(23,26,33,.10); }\n\n\n.head { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); cursor: move; user-select: none; touch-action: none; }\n.name { font-size: 13.5px; font-weight: 600; letter-spacing: -0.3px; white-space: nowrap; }\n.spacer { flex: 1; }\n.chip { font: 12px/1.3 var(--sans); color: var(--body); background: var(--soft); border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; white-space: nowrap; max-width: 120px; overflow: hidden; text-overflow: ellipsis; }\n.chip.mono { font-family: var(--mono); }\n.x { border: 1px solid transparent; background: none; cursor: pointer; color: var(--mute); width: 22px; height: 22px; border-radius: 6px; display: flex; align-items: center; justify-content: center; flex: 0 0 auto; padding: 0; }\n.x:hover { background: var(--soft); color: var(--ink); }\n\n\n.ava { width: 24px; height: 24px; border-radius: 5px; background: var(--ink); color: #fff; font-size: 12px; font-weight: 600; display: flex; align-items: center; justify-content: center; border: none; padding: 0; cursor: pointer; flex: 0 0 auto; font-family: var(--sans); }\n.ava.out { background: var(--canvas); color: var(--mute); border: 1px dashed var(--line-strong); font-weight: 400; }\n.ava.lg { width: 32px; height: 32px; border-radius: 6px; font-size: 15px; }\n\n\n.scrim { position: absolute; inset: 0; z-index: 8; background: rgba(23,26,33,.10); }\n.pop { position: absolute; top: 40px; right: 10px; width: 262px; z-index: 9; background: var(--canvas); border: 1px solid var(--line); border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 1px 2px rgba(23,26,33,.04), 0 10px 20px -6px rgba(23,26,33,.14); }\n.sep-top { border-top: 1px solid var(--line); padding-top: 9px; }\n\n\n.tabbar { display: flex; gap: 2px; padding: 0 8px; border-bottom: 1px solid var(--line); flex: 0 0 auto; }\n.tab { appearance: none; border: none; background: none; cursor: pointer; padding: 8px 10px; font-size: 13px; letter-spacing: -0.2px; color: var(--body); border-bottom: 2px solid transparent; margin-bottom: -1px; }\n.tab.active { color: var(--ink); font-weight: 600; border-bottom-color: var(--ink); }\n\n\n.subbar { display: flex; gap: 4px; padding: 8px 12px 0; flex: 0 0 auto; }\n.seg { appearance: none; border: 1px solid var(--line); background: var(--canvas); color: var(--body); cursor: pointer; padding: 4px 10px; font-size: 12px; border-radius: 6px; font-family: var(--sans); line-height: 1.3; }\n.seg.active { background: var(--ink); color: #fff; border-color: var(--ink); }\n.seg:hover:not(.active) { background: var(--soft); }\n\n\n.home-user { display: flex; align-items: center; gap: 8px; }\n.home-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }\n\n\n.log-filter { display: flex; flex-wrap: wrap; gap: 4px; }\n.log-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 200px; overflow-y: auto; }\n.log-row { display: flex; gap: 8px; align-items: flex-start; font-size: 12px; line-height: 1.4; padding: 4px 0; border-bottom: 1px solid var(--line); }\n.log-row:last-child { border-bottom: none; }\n.log-time { color: var(--mute); flex: 0 0 auto; }\n.log-repeat { color: var(--muted); }\n.log-msg { color: var(--body); flex: 1; min-width: 0; word-break: break-word; }\n.log-row.log-warning .log-msg { color: var(--body); }\n.log-row.log-error .log-msg { color: var(--err); }\n\n\n.rule-meta { border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }\n.rule-row { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 8px; padding: 6px 8px; border-bottom: 1px solid var(--line); font: 11.5px/1.45 var(--mono); }\n.rule-row:last-child { border-bottom: none; }\n.rule-key { color: var(--mute); }\n.rule-value { color: var(--body); overflow-wrap: anywhere; }\n\n\n.body { padding: 12px; display: flex; flex-direction: column; gap: 12px; flex: 1 1 auto; min-height: 0; max-height: min(520px, calc(100vh - 200px)); overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }\n.body::-webkit-scrollbar { width: 6px; }\n.body::-webkit-scrollbar-track { background: transparent; }\n.body::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 6px; }\n.grp { display: flex; flex-direction: column; gap: 8px; }\n.sep { border-top: 1px solid var(--line); }\n\n.gh2 { font: 11px/1.4 var(--mono); color: var(--mute); letter-spacing: .3px; }\n\n.statcard { border: 1px solid var(--line); border-radius: 6px; padding: 11px; display: flex; flex-direction: column; gap: 8px; }\n.statgrid { display: grid; grid-template-columns: auto 1fr; gap: 5px 10px; font-size: 12px; align-items: baseline; margin: 0; }\n.statgrid dt { color: var(--mute); }\n.statgrid dd { margin: 0; font-family: var(--mono); }\n\n\n.actbar { flex: 0 0 auto; border-top: 1px solid var(--line); background: var(--canvas); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }\n\n.actbar-foot { display: flex; align-items: center; justify-content: space-between; padding-right: 14px; }\n\n\n.grip { position: absolute; right: 2px; bottom: 2px; width: 16px; height: 16px; padding: 0; border: none; background: none; color: var(--line-strong); cursor: nwse-resize; touch-action: none; display: flex; align-items: center; justify-content: center; }\n.grip:hover { color: var(--mute); }\n.grip svg { width: 12px; height: 12px; display: block; }\n\n\n.fold { display: flex; align-items: center; gap: 6px; cursor: pointer; font: 12px/1.4 var(--mono); color: var(--mute); padding: 4px 6px; margin: 0 -6px; border-radius: 6px; background: none; border: none; text-align: left; width: calc(100% + 12px); }\n.fold:hover { background: var(--soft); }\n.fold .chev { margin-left: auto; color: var(--mute); transition: transform .15s ease; }\n.fold .chev.right { transform: rotate(-90deg); }\n\n\n.card { min-width: 0; border: 1px solid var(--line); border-radius: 6px; padding: 12px; display: flex; flex-direction: column; gap: 8px; background: var(--canvas); }\n\n\n.gate-h { font-size: 16px; font-weight: 600; letter-spacing: -0.4px; color: var(--ink); }\n.ctitle { font-size: 13.5px; font-weight: 600; letter-spacing: -0.2px; color: var(--ink); }\n.stem { min-width: 0; font-size: 15px; font-weight: 500; letter-spacing: -0.25px; line-height: 1.45; color: var(--ink); word-break: auto-phrase; text-wrap: pretty; }\n.question-content { max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; }\n.question-content img { display: inline-block; max-width: 100%; height: auto; object-fit: contain; vertical-align: middle; }\n.image-failed { color: var(--err); font-size: 12px; }\n.lbl { font-size: 13.5px; font-weight: 500; letter-spacing: -0.2px; }\n.locator { font-size: 12px; color: var(--body); letter-spacing: -0.1px; }\n.cap-mute { font-size: 12px; color: var(--mute); line-height: 1.45; }\n.mono { font-family: var(--mono); }\n\n\n.skip summary { cursor: pointer; list-style: none; }\n.skip summary::-webkit-details-marker { display: none; }\n.skip summary::before { content: '\u25b8 '; }\n.skip[open] summary::before { content: '\u25be '; }\n.skip div { padding-left: 12px; }\n\n\n.ic { width: 14px; height: 14px; display: block; color: currentColor; flex: 0 0 auto; }\n.ic.sm { width: 12px; height: 12px; }\n\n\n.btn { appearance: none; border: 1px solid var(--ink); background: var(--ink); color: #fff; border-radius: 6px; height: 32px; padding: 0 12px; font-size: 13.5px; font-weight: 500; letter-spacing: -0.2px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; line-height: 1; font-family: var(--sans); flex-shrink: 0; text-decoration: none; }\n.btn:hover { background: #0f1218; border-color: #0f1218; }\n.btn:disabled { opacity: .5; cursor: not-allowed; }\n.btn.ghost { background: var(--canvas); color: var(--ink); border-color: var(--line); }\n.btn.ghost:hover:not(:disabled) { background: var(--soft); border-color: var(--line-strong); }\n.btn.ghost.sub { color: var(--body); }\n.btn.danger { background: var(--canvas); color: var(--err); border-color: color-mix(in srgb, var(--err) 28%, #fff); }\n.btn.danger:hover { background: color-mix(in srgb, var(--err) 6%, #fff); }\n.btn.sm { height: 28px; padding: 0 8px; font-size: 12px; }\n.btn.block { width: 100%; }\n\n\n.in { width: 100%; height: 36px; padding: 0 12px; font-family: var(--sans); border: 1px solid var(--line); border-radius: 6px; font-size: 13.5px; letter-spacing: -0.2px; color: var(--ink); background: var(--canvas); }\n.in::placeholder { color: var(--mute); }\n.in:focus { outline: 2px solid var(--acc); outline-offset: 0; border-color: var(--acc); }\n\n\n.sel { flex: 1; height: 36px; padding: 0 8px; font-family: var(--sans); border: 1px solid var(--line); border-radius: 6px; font-size: 13.5px; color: var(--ink); background: var(--canvas); }\n.sel:focus { outline: 2px solid var(--acc); outline-offset: 0; border-color: var(--acc); }\n\n\n.captcha-cover { position: absolute; inset: 0; z-index: 20; display: grid; place-items: center; padding: 12px; background: color-mix(in srgb, var(--canvas) 94%, transparent); }\n.captcha-card { width: 100%; padding: 12px; display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--canvas); box-shadow: 0 1px 1px rgba(23,26,33,.03), 0 8px 16px -4px rgba(23,26,33,.08); }\n.captcha-frame { display: block; width: 100%; height: 150px; border: 1px solid var(--line); border-radius: 6px; background: var(--canvas); }\n\n\n.prev { border: 1px solid var(--line-strong); border-radius: 6px; background: var(--soft); padding: 9px 10px; display: flex; flex-direction: column; gap: 5px; }\n.prow { display: flex; align-items: baseline; gap: 6px; font-size: 12px; }\n.prow .k { color: var(--mute); min-width: 56px; flex: 0 0 auto; }\n.prow b { font-family: var(--mono); font-weight: 600; }\n.done { position: relative; display: flex; flex-direction: column; gap: 8px; }\n\n\n.toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }\n\n\n.prog { display: flex; align-items: center; gap: 8px; }\n.prog .stat { font-size: 12px; color: var(--body); white-space: nowrap; }\n.prog .stat b { font-family: var(--mono); font-weight: 400; color: var(--ink); }\n.ticks { flex: 1; display: flex; gap: 2px; height: 6px; }\n.ticks i { flex: 1; border-radius: 1px; background: var(--line); }\n.ticks i.on { background: var(--ink); }\n\n\n.switch-row { display: flex; align-items: center; gap: 8px; }\n.switch { width: 32px; height: 20px; border-radius: 999px; background: var(--ink); position: relative; flex: 0 0 auto; border: none; cursor: pointer; padding: 0; }\n.switch.off { background: var(--line-strong); }\n.switch > i { position: absolute; top: 2px; left: 14px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 1px rgba(23,26,33,.2); transition: left .15s ease; }\n.switch.off > i { left: 2px; }\n\n\n.tag { display: inline-flex; align-items: center; font-size: 12px; padding: 2px 8px; border-radius: 6px; line-height: 1.4; white-space: nowrap; }\n.tag.acc { background: var(--acc-tint); color: var(--acc); border: 1px solid color-mix(in srgb, var(--acc) 22%, #fff); font-family: var(--mono); }\n.tag.neutral { background: var(--soft); color: var(--body); border: 1px solid var(--line); }\n\n\n.banner { display: flex; align-items: center; gap: 8px; border-radius: 6px; padding: 8px 12px; font-size: 13px; background: var(--soft); border: 1px solid var(--line); color: var(--body); }\n\n\n.anb { display: flex; align-items: center; gap: 8px; padding: 8px 12px; font-size: 13px; background: var(--soft); border-bottom: 1px solid var(--line); color: var(--body); flex: 0 0 auto; }\n.anb .dot { width: 6px; height: 6px; border-radius: 999px; background: var(--mute); flex: 0 0 auto; }\n.anb .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }\n\n.anb.warning { border-bottom-color: var(--line-strong); }\n.anb.warning .dot { background: var(--ink); }\n.anb.warning .t { font-weight: 600; }\n.anb.critical { background: color-mix(in srgb, var(--err) 8%, #fff); border-bottom-color: color-mix(in srgb, var(--err) 26%, #fff); }\n.anb.critical .dot { background: var(--err); }\n\n.an-body { font-size: 13.5px; line-height: 1.55; color: var(--body); }\n.an-body p { margin: 6px 0; }\n.an-body a { color: var(--acc); }\n.an-body img { max-width: 100%; }\n.an-body :is(h1, h2, h3) { font-size: 14px; margin: 8px 0 4px; color: var(--ink); }\n\n\n.legend { display: flex; gap: 8px 12px; flex-wrap: wrap; }\n.legend span { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--mute); white-space: nowrap; }\n.sw { width: 10px; height: 10px; border-radius: 2px; background: var(--canvas); border: 1px solid var(--line); flex: 0 0 auto; }\n.sw.cur { box-shadow: inset 0 0 0 2px var(--acc); border-color: transparent; }\n.sw.hit { background: var(--acc-tint); border-color: var(--acc); }\n.sw.miss { background: color-mix(in srgb, var(--err) 10%, #fff); border-color: var(--err); }\n.grid { display: flex; flex-wrap: wrap; gap: 4px; }\n.cell { width: 22px; height: 22px; border: 1px solid var(--line); border-radius: 6px; background: var(--canvas); cursor: pointer; font: 12px/1 var(--mono); color: var(--body); padding: 0; display: flex; align-items: center; justify-content: center; }\n.cell.cur { box-shadow: inset 0 0 0 2px var(--acc); border-color: transparent; color: var(--ink); }\n.cell.hit { background: var(--acc-tint); border-color: var(--acc); color: var(--acc); }\n.cell.miss { color: var(--err); border-color: color-mix(in srgb, var(--err) 35%, #fff); background: color-mix(in srgb, var(--err) 6%, #fff); }\n\n\n.opts { min-width: 0; display: flex; flex-direction: column; gap: 2px; }\n.optrow { min-width: 0; display: flex; align-items: center; gap: 8px; }\n.opt { min-width: 0; flex: 1; font-size: 13.5px; color: var(--body); line-height: 1.45; letter-spacing: -0.2px; }\n.opt.hit { color: var(--acc); font-weight: 500; }\n.expand { display: inline-flex; align-items: center; gap: 4px; font: 12px/1 var(--mono); color: var(--mute); cursor: pointer; white-space: nowrap; background: none; border: none; padding: 0; }\n.question-head { min-height: 28px; }\n.stem-type { margin-right: 4px; color: var(--mute); font-weight: 400; }\n.answer-block { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; border-top: 1px solid var(--line); }\n.answer-label { font-size: 12px; color: var(--mute); }\n.answer-value { color: var(--acc); font: 500 13px/1.5 var(--mono); word-break: break-word; }\n.answer-list { display: flex; flex-direction: column; gap: 6px; }\n.answer-item { display: flex; align-items: flex-start; gap: 8px; }\n.answer-key { flex: 0 0 auto; min-width: 36px; color: var(--muted); font: 12px/1.5 var(--mono); }\n\n\n.ent { border: 1px solid var(--line); border-radius: 6px; padding: 9px 10px; display: flex; flex-direction: column; gap: 5px; }\n.ent-top { display: flex; align-items: center; gap: 6px; }\n.ent-ty { font: 10.5px/1.4 var(--mono); color: var(--body); border: 1px solid var(--line); border-radius: 3px; padding: 1px 5px; flex: 0 0 auto; }\n.ent-tm { font: 10.5px/1.4 var(--mono); color: var(--mute); margin-left: auto; }\n.ent-q { font-size: 13px; line-height: 1.45; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }\n.ent-a { font: 12.5px/1.5 var(--mono); color: var(--acc); word-break: break-word; }\n.ent-ops summary { cursor: pointer; list-style: none; }\n.ent-ops summary::-webkit-details-marker { display: none; }\n.ent-ops summary::before { content: '\u25b8 '; }\n.ent-ops[open] summary::before { content: '\u25be '; }\n.ent-ops div { padding-left: 12px; }\n.ent-del { width: 20px; height: 20px; border: none; background: none; color: var(--line-strong); cursor: pointer; padding: 0; display: flex; align-items: center; justify-content: center; border-radius: 4px; flex: 0 0 auto; }\n.ent-del:hover { background: color-mix(in srgb, var(--err) 6%, #fff); color: var(--err); }\n\n.meter { flex: 1; height: 5px; background: var(--soft); border-radius: 3px; overflow: hidden; }\n.meter i { display: block; height: 100%; background: var(--ink); }\n.meter i.over { background: var(--err); }\n\n.alert { border: 1px solid color-mix(in srgb, var(--err) 35%, #fff); background: color-mix(in srgb, var(--err) 6%, #fff); color: var(--err); border-radius: 6px; padding: 8px 10px; font-size: 12px; line-height: 1.55; }\n\n\n.row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }\n.balance { font-size: 20px; font-weight: 600; letter-spacing: -0.6px; font-family: var(--mono); color: var(--ink); }\n.range { width: 100%; accent-color: var(--ink); }\n\n.ai-discussion .discussion-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }\n.ai-discussion textarea { box-sizing: border-box; width: 100%; resize: vertical; }\n\n.fb-text { box-sizing: border-box; height: auto; min-height: 76px; padding: 8px 12px; line-height: 1.55; resize: vertical; }\n.fb-item { display: flex; flex-direction: column; gap: 4px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 12px; }\n.fb-item .fb-body { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--body); line-height: 1.55; }\n.fb-item .fb-reply { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); line-height: 1.55; border-left: 2px solid var(--acc); padding-left: 8px; }\n`;
 
   function mountPanel() {
     if (document.getElementById("aiask-host")) return () => {};
